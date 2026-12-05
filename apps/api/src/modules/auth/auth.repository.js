@@ -68,3 +68,19 @@ export async function findUserById(userId) { // 查找指定 ID 的使用者
 
   return result.rows[0] ?? null;
 }
+
+export async function userHasPermission(userId, permissionCode) { // 檢查使用者是否具有指定的權限
+  const query = `
+  SELECT EXISTS (
+  SELECT 1
+  FROM users AS u
+  JOIN role_permissions AS rp ON rp.role_id = u.role_id
+  JOIN permissions AS p ON p.id = rp.permission_id
+  WHERE u.id = $1 AND u.is_active = TRUE AND p.code = $2
+) AS allowed
+  `; 
+
+  const result = await pool.query(query, [userId, permissionCode]);
+
+  return result.rows[0].allowed;
+}
