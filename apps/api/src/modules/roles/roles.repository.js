@@ -33,3 +33,64 @@ export async function createRole({name, description}) {
 
     return result.rows[0];
 }
+
+export async function replaceRolePermissions(roleId, permissionIds) {
+    const client = await pool.connect(); 
+
+    try {
+        await client.query('BEGIN'); // 開始
+
+        const roleResult = await client.query(
+            'SELECT id FROM roles WHERE id = $1 FOR UPDATE',
+            [roleId]
+        );
+
+        if (!roleResult.rows[0]){
+            const error = new Error("角色不存在");
+            error.code = "RESOURCE_NOT_FOUND";
+            throw error;
+        }
+
+        const uniquePermissionIds = [...new Set(permissionIds)]; // 移除重複的權限 ID
+        const permissionResults = await client.query(
+            `
+            SELECT id 
+            FROM permissions
+            WHERE id = ANY($1::BIGINT[])
+            `,[uniquePermissionIds]
+        );
+
+        if (permissionResults.rows.length !== uniquePermissionIds.length){
+            const error = new Error("包含不存在的權限 ID");
+            error.code = "INVALID_PERMISSION_IDS";
+            throw error;
+        }
+
+        await client.query( // 刪除現有的角色權限
+            'DELETE FROM role_permissions WHERE role_id = $1',
+            [roleId]
+        );
+
+        if (uniquePermissionIds.length > 0) { // 如果有新的權限 ID，則插入新的角色權限
+            await client.query(
+                `
+                INSERT INTO role_permissions (role_id,permission_id)
+                SELECT $1, UNNEST($2::BIGINT[])
+                ON CONFLICT DO NOTHING
+                `,[roleId, uniquePermissionIds]
+            );
+        }
+
+        await client.query('COMMIT'); // 提交
+
+        return {
+            role_id: roleId,
+            permission_ids: uniquePermissionIds
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}
