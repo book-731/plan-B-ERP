@@ -1,6 +1,7 @@
 import express from "express";
 import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
+import rolesRoutes from "./modules/roles/roles.routes.js";
 
 const app = express();
 
@@ -11,6 +12,10 @@ app.use('/api/v1', healthRoutes);
 
 // 使用認證路由
 app.use('/api/v1/auth', authRoutes);
+
+// 使用角色路由
+app.use('/api/v1/roles', rolesRoutes);
+
 
 // 404 錯誤處理
 app.use((req, res) => {

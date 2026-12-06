@@ -18,5 +18,5 @@ export function validateBody(schema) {
     
     req.body = result.data; // 將驗證後的資料覆蓋原始的 req.body
     next();
-  };
+    };
 }
