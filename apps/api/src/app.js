@@ -2,6 +2,7 @@ import express from "express";
 import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import rolesRoutes from "./modules/roles/roles.routes.js";
+import usersRoutes from "./modules/users/users.routes.js";
 
 const app = express();
 
@@ -16,6 +17,8 @@ app.use('/api/v1/auth', authRoutes);
 // 使用角色路由
 app.use('/api/v1/roles', rolesRoutes);
 
+// 使用用戶路由
+app.use('/api/v1/users', usersRoutes);
 
 // 404 錯誤處理
 app.use((req, res) => {
@@ -30,9 +33,22 @@ app.use((req, res) => {
 
 // 500 錯誤處理
 app.use((error, req, res, next) => {
+    if (
+        error.status === 400 &&
+        error.type === 'entity.parse.failed'
+    ) {
+        return res.status(400).json({
+            success: false,
+            error: {
+                code: "INVALID_REQUEST_BODY",
+                message: "請求主體格式無效"
+            }
+        });
+    }
+
     console.error(error);
 
-    res.status(500).json({
+    return res.status(500).json({
         success:false,
         error: {
             code: "INTERNAL_SERVER_ERROR",
