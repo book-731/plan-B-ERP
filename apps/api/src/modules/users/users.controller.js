@@ -1,4 +1,4 @@
-import { listUsers ,addUser} from './users.service.js';
+import { listUsers ,addUser, updateUser} from './users.service.js';
 
 export async function listUsersController(req, res, next) {
     try {
@@ -37,10 +37,7 @@ export async function addUserController(req, res, next) {
                 }
             });
         }
-
-        if (error.code === 'INVALID_ROLE_ID' ||
-            error.code === 'INVALID_EMPLOYEE_ID'
-        ) {
+        if (error.code === 'INVALID_ROLE_ID' || error.code === 'INVALID_EMPLOYEE_ID') {
             return res.status(400).json({
                 success: false,
                 error:{
@@ -49,7 +46,54 @@ export async function addUserController(req, res, next) {
                 }
             });
         }
+
         return next(error);
     }
 }
 
+export async function updateUserController(req, res, next) {
+    try {
+        const userId = req.validatedParams.id;
+
+        const updatedUser = await updateUser(userId, req.body);
+
+        if (!updatedUser) {
+            return res.status(404).json({
+                success: false,
+                error: {
+                    code: 'RESOURCE_NOT_FOUND',
+                    message: '使用者不存在'
+                }
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "使用者帳號更新成功",
+            data: updatedUser
+        });
+    } catch (error) {
+        if (error.code === 'RESOURCE_NOT_FOUND') {
+            return res.status(404).json({
+                success: false,
+                error:{
+                    code: 'RESOURCE_NOT_FOUND',
+                    message: error.message
+                }
+            });
+        }
+        if (error.code === 'INVALID_ROLE_ID') {
+            return res.status(400).json({
+                success: false,
+                error:{
+                    code: 'VALIDATION_ERROR',
+                    message: error.message
+                }
+            });
+        }
+
+
+
+        return next(error);
+    }
+}

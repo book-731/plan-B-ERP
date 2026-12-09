@@ -1,5 +1,9 @@
 import bcrypt from 'bcryptjs';
-import { findUsers, createUser as insertUser } from './users.repository.js';
+import { 
+    findUsers, 
+    createUser as insertUser, 
+    updateUser as updateUserById
+} from './users.repository.js';
 
 export async function listUsers({ 
     page, 
@@ -71,5 +75,32 @@ export async function addUser({ username, password, role_id, employee_id }) {
     }
 }
 
+export async function updateUser(userId, { role_id, password, is_active }) {
+    const updateData = {};
 
+    if (role_id !== undefined) {
+        updateData.roleId = role_id;
+    }
 
+    if (password !== undefined) {
+        updateData.passwordHash = await bcrypt.hash(password, 12);
+    }
+
+    if (is_active !== undefined) {
+        updateData.isActive = is_active;
+    }
+
+    try {
+        return await updateUserById(userId, updateData);
+    } catch (error) {
+        if (
+            error.code === '23503' &&
+            error.constraint === 'users_role_id_fkey'
+        ) {
+            const validationError = new Error('指定的角色不存在');
+            validationError.code = 'INVALID_ROLE_ID';
+            throw validationError;
+        }
+        throw error;
+    }
+}

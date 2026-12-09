@@ -93,3 +93,57 @@ export async function createUser({username, passwordHash, roleId, employeeId}) {
 
     return result.rows[0];
 }
+
+export async function updateUser(userId,{
+    roleId,
+    passwordHash,
+    isActive
+}) {
+    const values = [userId];
+    const assignments = [];
+
+    if (roleId !== undefined) {
+        values.push(roleId);
+        assignments.push(`role_id = $${values.length}`);
+    }
+    if (passwordHash !== undefined) {
+        values.push(passwordHash);
+        assignments.push(`password_hash = $${values.length}`);
+    }
+    if (isActive !== undefined) {
+        values.push(isActive);
+        assignments.push(`is_active = $${values.length}`);
+    }
+
+    if (assignments.length === 0) {
+        throw new Error('至少需要提供一個欄位進行更新');
+    }
+
+    const result = await pool.query(
+        `
+        WITH updated_user AS (
+            UPDATE users
+            SET ${assignments.join(', ')}
+            WHERE id = $1
+            RETURNING id, username, is_active, created_at, role_id, employee_id
+        )
+        SELECT
+            uu.id,
+            uu.username,
+            uu.is_active,
+            uu.created_at,
+            r.id AS role_id,
+            r.name AS role_name,
+            e.id AS employee_id,
+            e.emp_no,
+            e.name AS employee_name,
+            e.job_title
+        FROM updated_user AS uu
+        JOIN roles AS r ON r.id = uu.role_id
+        LEFT JOIN employees AS e ON e.id = uu.employee_id
+        `,
+        values
+    );
+
+    return result.rows[0] ?? null; // 如果找不到使用者，則回傳 null
+}
