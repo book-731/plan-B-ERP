@@ -3,6 +3,7 @@ import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import rolesRoutes from "./modules/roles/roles.routes.js";
 import usersRoutes from "./modules/users/users.routes.js";
+import categoriesRoutes from "./modules/categories/categories.routes.js";
 
 const app = express();
 
@@ -19,6 +20,9 @@ app.use('/api/v1/roles', rolesRoutes);
 
 // 使用用戶路由
 app.use('/api/v1/users', usersRoutes);
+
+// 使用分類路由
+app.use('/api/v1/categories', categoriesRoutes);
 
 // 404 錯誤處理
 app.use((req, res) => {
