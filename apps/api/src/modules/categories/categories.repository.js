@@ -54,3 +54,13 @@ export async function updateCategory(id,{name, sort_order}) {
     const result = await pool.query(query, values);
     return result.rows[0] ?? null;
 }
+
+export async function deleteCategoryById(id) {
+    const query = `
+      DELETE FROM categories
+      WHERE id = $1
+      RETURNING id
+    `;
+    const result = await pool.query(query, [id]);
+    return result.rows[0] ?? null;
+}

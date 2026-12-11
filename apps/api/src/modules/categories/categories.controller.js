@@ -1,4 +1,4 @@
-import { getAllCategories, addCategory, updateCategory } from "./categories.service.js";
+import { getAllCategories, addCategory, updateCategory, deleteCategory } from "./categories.service.js";
 
 export async function listCategoriesController(req, res, next) {
     try {
@@ -63,6 +63,38 @@ export async function updateCategoryController(req, res, next) {
                 error: {
                     code: "DUPLICATE_RESOURCE",
                     message: "分類名稱已存在"
+                }
+            });
+        }
+        return next(error);
+    }
+}
+
+export async function deleteCategoryController(req, res, next) {
+    try {
+        const categoryId = req.validatedParams.id;
+        const deletedCategory = await deleteCategory(categoryId);
+        if (!deletedCategory) {
+            return res.status(404).json({
+                success: false,
+                error: {
+                    code: "RESOURCE_NOT_FOUND",
+                    message: "找不到指定的分類"
+                }
+            });
+        }
+        return res.status(200).json({
+            success: true,
+            message: "刪除分類成功",
+            data: deletedCategory
+        });
+    } catch (error) {
+        if (error.code === 'CATEGORY_HAS_MENU_ITEMS') {
+            return res.status(409).json({
+                success: false,
+                error: {
+                    code: error.code,
+                    message: error.message
                 }
             });
         }
