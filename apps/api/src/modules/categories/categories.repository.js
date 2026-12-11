@@ -22,3 +22,35 @@ export async function createCategory(name, sortOrder) {
 
 }
 
+export async function updateCategory(id,{name, sort_order}) {
+    const values = [id];
+    const assignments = [];
+
+    if (name !== undefined) {
+      values.push(name);
+      assignments.push(`name = $${values.length}`);
+    }
+
+    if (sort_order !== undefined) {
+      values.push(sort_order);
+      assignments.push(`sort_order = $${values.length}`);
+    }
+
+    if (assignments.length === 0) {
+      throw new Error('至少需要提供一個欄位進行更新');
+    }
+
+    const query = `
+      WITH updated_category AS (
+        UPDATE categories
+        SET ${assignments.join(', ')}
+        WHERE id = $1
+        RETURNING id, name, sort_order
+      )
+      SELECT id, name, sort_order
+      FROM updated_category
+    `;
+
+    const result = await pool.query(query, values);
+    return result.rows[0] ?? null;
+}
