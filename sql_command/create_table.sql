@@ -101,7 +101,8 @@ CREATE TABLE menu_items ( -- 菜單項目表
     price NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
     image_url TEXT,
     is_combo BOOLEAN NOT NULL DEFAULT FALSE,
-    status VARCHAR(20) NOT NULL DEFAULT '上架' CHECK (status IN ('上架', '停售', '下架'))
+    status VARCHAR(20) NOT NULL DEFAULT '上架' CHECK (status IN ('上架', '停售', '下架')),
+    UNIQUE (category_id, name) -- 同一分類下菜單名稱不可重複(這是後來補加的)
 );
 
 CREATE TABLE combo_items ( -- 套餐項目表

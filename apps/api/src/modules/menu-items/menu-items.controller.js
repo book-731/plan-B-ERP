@@ -1,0 +1,43 @@
+import { addMenuItem } from './menu-items.service.js';
+
+export async function createMenuItemController(req, res, next) {
+    try {
+        const menuItem = await addMenuItem(req.body);
+
+        return res.status(201).json({
+            success: true,
+            message: '菜單項目已成功建立',
+            data: menuItem,
+        })
+    } catch (error) {
+        if (error.code === 'INVALID_CATEGORY_ID') {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'VALIDATION_ERROR',
+                    message: error.message
+                }
+            });
+        }
+
+        if (error.code === 'INVALID_COMBO_ITEMS') {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'VALIDATION_ERROR',
+                    message: error.message
+                }
+            });
+        }
+        if (error.code === '23505' && error.constraint === 'menu_items_category_id_name_key') { // 同一分類下菜單名稱不可重複
+            return res.status(409).json({
+                success: false,
+                error: {
+                    code: 'DUPLICATE_RESOURCE',
+                    message: '同一分類下菜單名稱不可重複'
+                }
+            });
+        }
+        next(error);
+    }
+}
