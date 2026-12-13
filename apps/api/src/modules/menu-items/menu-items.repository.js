@@ -97,3 +97,35 @@ export async function createMenuItem({
         client.release();
     }
 }
+
+export async function findMenuItem(){
+    const result = await pool.query(
+        `
+        SELECT
+            mi.id,
+            mi.category_id,
+            mi.name,
+            mi.price,
+            mi.image_url,
+            mi.is_combo,
+            mi.status,
+            COALESCE(
+                (
+            SELECT json_agg(
+                    json_build_object(
+                        'included_item_id', ci.included_item_id,
+                        'quantity', ci.quantity
+                    )
+                    ORDER BY ci.included_item_id
+                )
+                FROM combo_items ci
+                WHERE ci.combo_item_id = mi.id
+                ), 
+                '[]'::json
+            ) AS combo_items
+        FROM menu_items mi
+        JOIN categories c ON mi.category_id = c.id
+        ORDER BY mi.category_id, mi.id
+        `);
+    return result.rows;
+}

@@ -1,4 +1,4 @@
-import { addMenuItem } from './menu-items.service.js';
+import { addMenuItem, getMenuItems } from './menu-items.service.js';
 
 export async function createMenuItemController(req, res, next) {
     try {
@@ -38,6 +38,19 @@ export async function createMenuItemController(req, res, next) {
                 }
             });
         }
+        next(error);
+    }
+}
+
+export async function listMenuItemsController(req, res, next) {
+    try {
+        const menuItems = await getMenuItems();
+        return res.status(200).json({
+            success: true,
+            message: '菜單項目已成功取得',
+            data: menuItems,
+        });
+    } catch (error) {
         next(error);
     }
 }
