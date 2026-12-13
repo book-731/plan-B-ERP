@@ -14,6 +14,16 @@ export async function addMenuItem(menuItemData) {
     }
 }
 
-export async function getMenuItems() {
-    return findMenuItem(); 
+export async function getMenuItems({ page, page_size }) {
+    const { menuItems, total } = await findMenuItem({
+        page,
+        pageSize: page_size
+    });
+
+    return {
+        menuItems,
+        page,
+        page_size,
+        total
+    };
 }

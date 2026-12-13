@@ -98,34 +98,81 @@ export async function createMenuItem({
     }
 }
 
-export async function findMenuItem(){
-    const result = await pool.query(
-        `
-        SELECT
-            mi.id,
-            mi.category_id,
-            mi.name,
-            mi.price,
-            mi.image_url,
-            mi.is_combo,
-            mi.status,
-            COALESCE(
-                (
-            SELECT json_agg(
-                    json_build_object(
-                        'included_item_id', ci.included_item_id,
-                        'quantity', ci.quantity
-                    )
-                    ORDER BY ci.included_item_id
-                )
-                FROM combo_items ci
-                WHERE ci.combo_item_id = mi.id
-                ), 
-                '[]'::json
-            ) AS combo_items
-        FROM menu_items mi
-        JOIN categories c ON mi.category_id = c.id
-        ORDER BY mi.category_id, mi.id
-        `);
-    return result.rows;
+export async function findMenuItem({ page, pageSize }) {
+    const offset = (page - 1) * pageSize;
+    const [menuItemsResult, countResult] = await Promise.all([
+        pool.query(
+            `
+            SELECT
+                mi.id,
+                mi.category_id,
+                c.name AS category_name,
+                mi.name,
+                mi.price,
+                mi.image_url,
+                mi.is_combo,
+                mi.status,
+                COALESCE(
+                    (
+                        SELECT json_agg(
+                            json_build_object(
+                                'included_item_id', ci.included_item_id::text,
+                                'quantity', ci.quantity
+                            )
+                            ORDER BY ci.included_item_id
+                        )
+                        FROM combo_items ci
+                        WHERE ci.combo_item_id = mi.id
+                    ),
+                    '[]'::json
+                ) AS combo_items,
+                COALESCE(
+                    (
+                        SELECT json_agg(
+                            json_build_object(
+                                'group_id', cg.id::text,
+                                'name', cg.name,
+                                'is_required', cg.is_required,
+                                'max_selections', cg.max_selections,
+                                'options',
+                                COALESCE(
+                                    (
+                                        SELECT json_agg(
+                                            json_build_object(
+                                                'id', co.id::text,
+                                                'name', co.name,
+                                                'extra_price', co.extra_price::text,
+                                                'material_id', co.material_id::text,
+                                                'consume_qty', co.consume_qty::text
+                                            )
+                                            ORDER BY co.id
+                                        )
+                                        FROM customization_options co
+                                        WHERE co.group_id = cg.id
+                                    ),
+                                    '[]'::json
+                                )
+                            )
+                            ORDER BY cg.id
+                        )
+                        FROM menu_item_customization_groups micg
+                        JOIN customization_groups cg ON cg.id = micg.group_id
+                        WHERE micg.menu_item_id = mi.id
+                    ),
+                    '[]'::json
+                ) AS customization_groups
+            FROM menu_items mi
+            JOIN categories c ON mi.category_id = c.id
+            ORDER BY mi.category_id, mi.id
+            LIMIT $1 OFFSET $2
+            `,
+            [pageSize, offset]
+        ),
+        pool.query('SELECT COUNT(*) FROM menu_items')
+    ]);
+
+    return {
+        menuItems: menuItemsResult.rows,
+        total: Number(countResult.rows[0].count)
+    };
 }

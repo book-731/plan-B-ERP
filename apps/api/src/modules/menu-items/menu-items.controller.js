@@ -44,11 +44,16 @@ export async function createMenuItemController(req, res, next) {
 
 export async function listMenuItemsController(req, res, next) {
     try {
-        const menuItems = await getMenuItems();
+        const result = await getMenuItems(req.validatedQuery);
         return res.status(200).json({
             success: true,
             message: '菜單項目已成功取得',
-            data: menuItems,
+            data: result.menuItems,
+            meta: {
+                page: result.page,
+                page_size: result.page_size,
+                total: result.total
+            }
         });
     } catch (error) {
         next(error);

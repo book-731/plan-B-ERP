@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+export const listMenuItemsQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    page_size: z.coerce.number().int().min(1).max(100).default(20)
+});
+
 export const createMenuItemSchema = z.object({
     category_id: z.coerce.number().int().positive(),
     name: z.string().trim().min(1, { message: "名字不能為空" }).max(100, { message: "名字不能超過 100 個字元" }),
