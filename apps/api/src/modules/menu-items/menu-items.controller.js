@@ -1,4 +1,9 @@
-import { addMenuItem, getMenuItems, editMenuItem } from './menu-items.service.js';
+import {
+    addMenuItem,
+    getMenuItems,
+    editMenuItem,
+    changeMenuItemStatus
+} from './menu-items.service.js';
 
 export async function createMenuItemController(req, res, next) {
     try {
@@ -102,6 +107,33 @@ export async function updateMenuItemController(req, res, next) {
             });
         }
 
+        return next(error);
+    }
+}
+
+export async function updateMenuItemStatusController(req, res, next) {
+    try {
+        const menuItem = await changeMenuItemStatus(
+            req.validatedParams.id,
+            req.body.status
+        );
+
+        if (!menuItem) {
+            return res.status(404).json({
+                success: false,
+                error: {
+                    code: 'RESOURCE_NOT_FOUND',
+                    message: '餐點不存在'
+                }
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: '菜單項目狀態已成功更新',
+            data: menuItem
+        });
+    } catch (error) {
         return next(error);
     }
 }

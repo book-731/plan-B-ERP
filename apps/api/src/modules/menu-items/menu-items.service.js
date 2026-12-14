@@ -1,4 +1,9 @@
-import { createMenuItem, findMenuItem, updateMenuItem } from './menu-items.repository.js';
+import {
+    createMenuItem,
+    findMenuItem,
+    updateMenuItem,
+    updateMenuItemStatus
+} from './menu-items.repository.js';
 
 export async function addMenuItem(menuItemData) {
     try {
@@ -39,4 +44,8 @@ export async function editMenuItem(menuItemId, menuItemData) {
         }
         throw error;
     }
+}
+
+export async function changeMenuItemStatus(menuItemId, status) {
+    return updateMenuItemStatus(menuItemId, status);
 }

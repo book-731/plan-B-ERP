@@ -325,3 +325,17 @@ export async function updateMenuItem(menuItemId, updates) {
         client.release();
     }
 }
+
+export async function updateMenuItemStatus(menuItemId, status) {
+    const result = await pool.query(
+        `
+        UPDATE menu_items
+        SET status = $1
+        WHERE id = $2
+        RETURNING id, status
+        `,
+        [status, menuItemId]
+    );
+
+    return result.rows[0] ?? null;
+}

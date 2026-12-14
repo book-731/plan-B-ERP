@@ -11,6 +11,12 @@ export const menuItemIdParamSchema = z.object({
     })
 });
 
+export const updateMenuItemStatusSchema = z.object({
+    status: z.enum(["上架", "停售", "下架"], {
+        message: "狀態必須是上架、停售或下架"
+    })
+}).strict();
+
 export const updateMenuItemSchema = z.object({
     category_id: z.string().regex(/^[1-9]\d*$/, {
         message: "分類 ID 必須是正整數"
