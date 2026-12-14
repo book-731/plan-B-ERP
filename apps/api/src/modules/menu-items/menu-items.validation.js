@@ -17,6 +17,27 @@ export const updateMenuItemStatusSchema = z.object({
     })
 }).strict();
 
+export const updateMenuItemRecipesSchema = z.object({
+    recipes: z.array(z.object({
+        material_id: z.union([
+            z.string().regex(/^[1-9]\d*$/, {
+                message: "material_id 必須是正整數"
+            }),
+            z.number().int().positive()
+        ]).transform((value) => String(value)),
+        quantity: z.string().regex(/^\d+(?:\.\d{1,3})?$/, {
+            message: "數量格式不正確，最多保留三位小數"
+        }).refine((value) => Number(value) > 0, {
+            message: "數量必須大於 0"
+        })
+    }).strict()).refine((recipes) => {
+        const materialIds = recipes.map(recipe => recipe.material_id);
+        return materialIds.length === new Set(materialIds).size;
+    }, {
+        message: "recipes 中的 material_id 不能重複"
+    })
+}).strict();
+
 export const updateMenuItemSchema = z.object({
     category_id: z.string().regex(/^[1-9]\d*$/, {
         message: "分類 ID 必須是正整數"

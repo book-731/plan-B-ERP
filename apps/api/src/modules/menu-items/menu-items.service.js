@@ -2,7 +2,8 @@ import {
     createMenuItem,
     findMenuItem,
     updateMenuItem,
-    updateMenuItemStatus
+    updateMenuItemStatus,
+    replaceMenuItemRecipes
 } from './menu-items.repository.js';
 
 export async function addMenuItem(menuItemData) {
@@ -48,4 +49,8 @@ export async function editMenuItem(menuItemId, menuItemData) {
 
 export async function changeMenuItemStatus(menuItemId, status) {
     return updateMenuItemStatus(menuItemId, status);
+}
+
+export async function setMenuItemRecipes(menuItemId, recipes) {
+    return replaceMenuItemRecipes(menuItemId, recipes);
 }

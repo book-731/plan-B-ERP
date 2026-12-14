@@ -339,3 +339,83 @@ export async function updateMenuItemStatus(menuItemId, status) {
 
     return result.rows[0] ?? null;
 }
+
+export async function replaceMenuItemRecipes(menuItemId, recipes) {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const menuItemResult = await client.query(
+            'SELECT id FROM menu_items WHERE id = $1 FOR UPDATE',
+            [menuItemId]
+        );
+
+        if (!menuItemResult.rows[0]) {
+            const error = new Error('餐點不存在');
+            error.code = 'RESOURCE_NOT_FOUND';
+            throw error;
+        }
+
+        const materialIds = recipes.map(recipe => recipe.material_id);
+        const uniqueMaterialIds = [...new Set(materialIds)];
+
+        if (uniqueMaterialIds.length > 0) {
+            const materialsResult = await client.query(
+                'SELECT id FROM materials WHERE id = ANY($1::BIGINT[])',
+                [uniqueMaterialIds]
+            );
+
+            if (materialsResult.rows.length !== uniqueMaterialIds.length) {
+                const error = new Error('包含不存在的原物料 ID');
+                error.code = 'INVALID_MATERIAL_IDS';
+                throw error;
+            }
+        }
+
+        await client.query(
+            'DELETE FROM menu_item_recipes WHERE menu_item_id = $1',
+            [menuItemId]
+        );
+
+        if (recipes.length > 0) {
+            await client.query(
+                `
+                INSERT INTO menu_item_recipes (
+                    menu_item_id,
+                    material_id,
+                    quantity
+                )
+                SELECT $1,
+                    UNNEST($2::BIGINT[]),
+                    UNNEST($3::NUMERIC[])
+                `,
+                [
+                    menuItemId,
+                    recipes.map(recipe => recipe.material_id),
+                    recipes.map(recipe => recipe.quantity)
+                ]
+            );
+        }
+
+        const result = await client.query(
+            `
+            SELECT
+                material_id::text AS material_id,
+                quantity::text AS quantity
+            FROM menu_item_recipes
+            WHERE menu_item_id = $1
+            ORDER BY material_id
+            `,
+            [menuItemId]
+        );
+
+        await client.query('COMMIT');
+        return result.rows;
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}

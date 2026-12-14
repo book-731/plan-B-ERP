@@ -9,13 +9,15 @@ import {
     listMenuItemsQuerySchema,
     menuItemIdParamSchema,
     updateMenuItemSchema,
-    updateMenuItemStatusSchema
+    updateMenuItemStatusSchema,
+    updateMenuItemRecipesSchema
 } from './menu-items.validation.js';
 import {
     createMenuItemController,
     listMenuItemsController,
     updateMenuItemController,
-    updateMenuItemStatusController
+    updateMenuItemStatusController,
+    updateMenuItemRecipesController
 } from './menu-items.controller.js';
 
 const router = express.Router();
@@ -52,6 +54,15 @@ router.patch(
     validateParams(menuItemIdParamSchema),
     validateBody(updateMenuItemStatusSchema),
     updateMenuItemStatusController
+);
+
+router.put(
+    '/:id/recipes',
+    authenticate,
+    requirePermission('menu:write'),
+    validateParams(menuItemIdParamSchema),
+    validateBody(updateMenuItemRecipesSchema),
+    updateMenuItemRecipesController
 );
 
 export default router;

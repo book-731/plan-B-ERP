@@ -2,7 +2,8 @@ import {
     addMenuItem,
     getMenuItems,
     editMenuItem,
-    changeMenuItemStatus
+    changeMenuItemStatus,
+    setMenuItemRecipes
 } from './menu-items.service.js';
 
 export async function createMenuItemController(req, res, next) {
@@ -134,6 +135,46 @@ export async function updateMenuItemStatusController(req, res, next) {
             data: menuItem
         });
     } catch (error) {
+        return next(error);
+    }
+}
+
+export async function updateMenuItemRecipesController(req, res, next) {
+    try {
+        const recipes = await setMenuItemRecipes(
+            req.validatedParams.id,
+            req.body.recipes
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: '菜單項目配方已成功更新',
+            data: {
+                menu_item_id: req.validatedParams.id,
+                recipes
+            }
+        });
+    } catch (error) {
+        if (error.code === 'RESOURCE_NOT_FOUND') {
+            return res.status(404).json({
+                success: false,
+                error: {
+                    code: 'RESOURCE_NOT_FOUND',
+                    message: error.message
+                }
+            });
+        }
+
+        if (error.code === 'INVALID_MATERIAL_IDS') {
+            return res.status(404).json({
+                success: false,
+                error: {
+                    code: 'VALIDATION_ERROR',
+                    message: error.message
+                }
+            });
+        }
+
         return next(error);
     }
 }
