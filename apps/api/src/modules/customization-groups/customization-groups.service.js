@@ -1,4 +1,7 @@
-import { findCustomizationGroups } from './customization-groups.repository.js';
+import {
+    findCustomizationGroups,
+    createCustomizationGroup
+} from './customization-groups.repository.js';
 
 export async function listCustomizationGroups({ page, page_size }) {
     const { groups, total } = await findCustomizationGroups({
@@ -12,4 +15,8 @@ export async function listCustomizationGroups({ page, page_size }) {
         page_size,
         total
     };
+}
+
+export async function addCustomizationGroup(groupData) {
+    return createCustomizationGroup(groupData);
 }

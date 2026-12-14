@@ -1,4 +1,7 @@
-import { listCustomizationGroups } from './customization-groups.service.js';
+import {
+    listCustomizationGroups,
+    addCustomizationGroup
+} from './customization-groups.service.js';
 
 export async function listCustomizationGroupsController(req, res, next) {
     try {
@@ -15,6 +18,30 @@ export async function listCustomizationGroupsController(req, res, next) {
             }
         });
     } catch (error) {
+        return next(error);
+    }
+}
+
+export async function createCustomizationGroupController(req, res, next) {
+    try {
+        const group = await addCustomizationGroup(req.body);
+
+        return res.status(201).json({
+            success: true,
+            message: '客製化群組已成功建立',
+            data: group
+        });
+    } catch (error) {
+        if (error.code === 'INVALID_MATERIAL_IDS') {
+            return res.status(404).json({
+                success: false,
+                error: {
+                    code: 'VALIDATION_ERROR',
+                    message: error.message
+                }
+            });
+        }
+
         return next(error);
     }
 }
