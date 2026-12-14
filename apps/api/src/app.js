@@ -5,6 +5,7 @@ import rolesRoutes from "./modules/roles/roles.routes.js";
 import usersRoutes from "./modules/users/users.routes.js";
 import categoriesRoutes from "./modules/categories/categories.routes.js";
 import menuItemsRoutes from "./modules/menu-items/menu-items.routes.js";
+import customizationGroupsRoutes from "./modules/customization-groups/customization-groups.routes.js";
 
 const app = express();
 
@@ -27,6 +28,9 @@ app.use('/api/v1/categories', categoriesRoutes);
 
 // 使用菜單項目路由
 app.use('/api/v1/menu-items', menuItemsRoutes);
+
+// 使用客製化群組路由
+app.use('/api/v1/customization-groups', customizationGroupsRoutes);
 
 // 404 錯誤處理
 app.use((req, res) => {
