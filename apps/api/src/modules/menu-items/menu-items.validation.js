@@ -5,11 +5,66 @@ export const listMenuItemsQuerySchema = z.object({
     page_size: z.coerce.number().int().min(1).max(100).default(20)
 });
 
+export const menuItemIdParamSchema = z.object({
+    id: z.string().regex(/^[1-9]\d*$/, {
+        message: "餐點 ID 必須是正整數"
+    })
+});
+
+export const updateMenuItemSchema = z.object({
+    category_id: z.string().regex(/^[1-9]\d*$/, {
+        message: "分類 ID 必須是正整數"
+    }).optional(),
+    name: z.string().trim().min(1, {
+        message: "名字不能為空"
+    }).max(100, {
+        message: "名字不能超過 100 個字元"
+    }).optional(),
+    price: z.string().regex(/^\d+(?:\.\d{1,2})?$/, {
+        message: "價格格式不正確"
+    }).optional(),
+    image_url: z.union([
+        z.url(),
+        z.literal("")
+    ], {
+        message: "圖片 URL 格式不正確"
+    }).nullable().transform((value) => value || null).optional(),
+    is_combo: z.boolean().optional(),
+    status: z.enum(["上架", "停售", "下架"]).optional(),
+    combo_items: z.array(z.object({
+        included_item_id: z.string().regex(/^[1-9]\d*$/, {
+            message: "included_item_id 必須是正整數"
+        }),
+        quantity: z.coerce.number().int().positive()
+    })).optional()
+}).strict().refine((data) => Object.keys(data).length > 0, {
+    message: "請至少提供一個欄位進行更新"
+}).superRefine((data, ctx) => {
+    if (data.combo_items !== undefined && data.is_combo !== true) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["combo_items"],
+            message: "非套餐項目不能包含 combo_items"
+        });
+    }
+
+    if (data.combo_items) {
+        const includedItemIds = data.combo_items.map(item => item.included_item_id);
+        if (includedItemIds.length !== new Set(includedItemIds).size) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["combo_items"],
+                message: "combo_items 中的 included_item_id 不能重複"
+            });
+        }
+    }
+});
+
 export const createMenuItemSchema = z.object({
     category_id: z.coerce.number().int().positive(),
     name: z.string().trim().min(1, { message: "名字不能為空" }).max(100, { message: "名字不能超過 100 個字元" }),
     price: z.string().regex(/^\d+(\.\d{1,2})?$/, { message: "價格格式不正確" }),
-    image_url: z.union([z.url(), z.literal("")], { message: "圖片 URL 格式不正確" }).nullable().optional().transform((value) => value || null),
+    image_url: z.union([z.url(), z.literal("")], { message: "圖片 URL 格式不正確" }).nullable().transform((value) => value || null).optional(),
     is_combo: z.boolean().default(false),
     status: z.enum(["上架", "停售", "下架"]).default("上架"),
     combo_items: z.array(z.object({

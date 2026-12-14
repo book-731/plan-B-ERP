@@ -176,3 +176,152 @@ export async function findMenuItem({ page, pageSize }) {
         total: Number(countResult.rows[0].count)
     };
 }
+
+export async function updateMenuItem(menuItemId, updates) {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const menuItemResult = await client.query( // 使用 FOR UPDATE 鎖定該餐點項目，避免同時更新
+            'SELECT id, is_combo FROM menu_items WHERE id = $1 FOR UPDATE',
+            [menuItemId]
+        );
+
+        if (!menuItemResult.rows[0]) { // 如果餐點不存在，拋出錯誤
+            const error = new Error('餐點不存在');
+            error.code = 'RESOURCE_NOT_FOUND';
+            throw error;
+        }
+
+        if (updates.category_id !== undefined) { // 如果有更新 category_id，檢查該分類是否存在
+            const categoryResult = await client.query(
+                'SELECT id FROM categories WHERE id = $1',
+                [updates.category_id]
+            );
+
+            if (!categoryResult.rows[0]) {
+                const error = new Error('指定的分類不存在');
+                error.code = 'INVALID_CATEGORY_ID';
+                throw error;
+            }
+        }
+
+        const effectiveIsCombo = updates.is_combo ?? menuItemResult.rows[0].is_combo; // 如果沒有提供 is_combo，使用現有的值
+
+        if (effectiveIsCombo && updates.combo_items === undefined // 如果是套餐且沒有提供 combo_items，檢查現有的餐點是否有 combo_items
+            && !menuItemResult.rows[0].is_combo) {
+            const error = new Error('套餐項目必須包含 combo_items');
+            error.code = 'INVALID_COMBO_ITEMS';
+            throw error;
+        }
+
+        if (effectiveIsCombo && updates.combo_items !== undefined) { // 如果是套餐且提供了 combo_items，檢查 combo_items 是否有效
+            if (updates.combo_items.length === 0) {
+                const error = new Error('套餐項目必須包含 combo_items');
+                error.code = 'INVALID_COMBO_ITEMS';
+                throw error;
+            }
+
+            const includedItemIds = updates.combo_items.map(item => item.included_item_id); // 取得所有 included_item_id
+            const uniqueIncludedItemIds = [...new Set(includedItemIds)]; // 取得唯一的 included_item_id
+
+            if (uniqueIncludedItemIds.includes(menuItemId)) { // 如果套餐中包含自身，拋出錯誤
+                const error = new Error('套餐不能包含自身');
+                error.code = 'INVALID_COMBO_ITEMS';
+                throw error;
+            }
+
+            const includedItemsResult = await client.query( // 檢查所有 included_item_id 是否存在
+                'SELECT id FROM menu_items WHERE id = ANY($1::BIGINT[])',
+                [uniqueIncludedItemIds]
+            );
+
+            if (includedItemsResult.rows.length !== uniqueIncludedItemIds.length) { // 如果有任何 included_item_id 不存在，拋出錯誤
+                const error = new Error('某些指定的 included_item_id 不存在');
+                error.code = 'INVALID_COMBO_ITEMS';
+                throw error;
+            }
+        }
+
+        const values = [menuItemId]; 
+        const assignments = [];
+        const fieldMap = { // 定義輸入欄位與資料庫欄位的對應關係
+            category_id: 'category_id',
+            name: 'name',
+            price: 'price',
+            image_url: 'image_url',
+            is_combo: 'is_combo',
+            status: 'status'
+        };
+
+        for (const [inputField, columnName] of Object.entries(fieldMap)) { // 將輸入欄位與資料庫欄位對應起來，並生成 SQL 更新語句
+            if (updates[inputField] !== undefined) {
+                values.push(updates[inputField]);
+                assignments.push(`${columnName} = $${values.length}`);
+            }
+        }
+
+        let updatedMenuItem = null; // 用於存儲更新後的餐點項目
+
+        if (assignments.length > 0) {
+            const updateResult = await client.query(
+                `
+                UPDATE menu_items
+                SET ${assignments.join(', ')}
+                WHERE id = $1
+                RETURNING id, category_id, name, price, image_url, is_combo, status
+                `,
+                values
+            );
+            updatedMenuItem = updateResult.rows[0];
+        } else {
+            const result = await client.query(
+                `
+                SELECT id, category_id, name, price, image_url, is_combo, status
+                FROM menu_items
+                WHERE id = $1
+                `,
+                [menuItemId]
+            );
+            updatedMenuItem = result.rows[0];
+        }
+
+        if (effectiveIsCombo) { // 如果是套餐，更新 combo_items
+            if (updates.combo_items !== undefined) {
+                await client.query(
+                    'DELETE FROM combo_items WHERE combo_item_id = $1',
+                    [menuItemId]
+                );
+                await client.query(
+                    `
+                    INSERT INTO combo_items (
+                        combo_item_id,
+                        included_item_id,
+                        quantity
+                    )
+                    SELECT $1, UNNEST($2::BIGINT[]), UNNEST($3::INT[])
+                    `,
+                    [
+                        menuItemId,
+                        updates.combo_items.map(item => item.included_item_id),
+                        updates.combo_items.map(item => item.quantity)
+                    ]
+                );
+            }
+        } else {
+            await client.query(
+                'DELETE FROM combo_items WHERE combo_item_id = $1',
+                [menuItemId]
+            );
+        }
+
+        await client.query('COMMIT');
+        return updatedMenuItem;
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}

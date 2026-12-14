@@ -1,4 +1,4 @@
-import { createMenuItem, findMenuItem } from './menu-items.repository.js';
+import { createMenuItem, findMenuItem, updateMenuItem } from './menu-items.repository.js';
 
 export async function addMenuItem(menuItemData) {
     try {
@@ -26,4 +26,17 @@ export async function getMenuItems({ page, page_size }) {
         page_size,
         total
     };
+}
+
+export async function editMenuItem(menuItemId, menuItemData) {
+    try {
+        return await updateMenuItem(menuItemId, menuItemData);
+    } catch (error) {
+        if (error.code === 'RESOURCE_NOT_FOUND'
+            || error.code === 'INVALID_CATEGORY_ID'
+            || error.code === 'INVALID_COMBO_ITEMS') {
+            throw error;
+        }
+        throw error;
+    }
 }
