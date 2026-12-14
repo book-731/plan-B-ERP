@@ -10,14 +10,16 @@ import {
     menuItemIdParamSchema,
     updateMenuItemSchema,
     updateMenuItemStatusSchema,
-    updateMenuItemRecipesSchema
+    updateMenuItemRecipesSchema,
+    updateMenuItemCustomizationGroupsSchema
 } from './menu-items.validation.js';
 import {
     createMenuItemController,
     listMenuItemsController,
     updateMenuItemController,
     updateMenuItemStatusController,
-    updateMenuItemRecipesController
+    updateMenuItemRecipesController,
+    updateMenuItemCustomizationGroupsController
 } from './menu-items.controller.js';
 
 const router = express.Router();
@@ -63,6 +65,15 @@ router.put(
     validateParams(menuItemIdParamSchema),
     validateBody(updateMenuItemRecipesSchema),
     updateMenuItemRecipesController
+);
+
+router.put(
+    '/:id/customization-groups',
+    authenticate,
+    requirePermission('menu:write'),
+    validateParams(menuItemIdParamSchema),
+    validateBody(updateMenuItemCustomizationGroupsSchema),
+    updateMenuItemCustomizationGroupsController
 );
 
 export default router;

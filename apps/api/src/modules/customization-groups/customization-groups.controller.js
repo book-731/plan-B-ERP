@@ -33,7 +33,7 @@ export async function createCustomizationGroupController(req, res, next) {
         });
     } catch (error) {
         if (error.code === 'INVALID_MATERIAL_IDS') {
-            return res.status(404).json({
+            return res.status(400).json({
                 success: false,
                 error: {
                     code: 'VALIDATION_ERROR',

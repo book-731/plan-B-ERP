@@ -419,3 +419,68 @@ export async function replaceMenuItemRecipes(menuItemId, recipes) {
         client.release();
     }
 }
+
+export async function replaceMenuItemCustomizationGroups(menuItemId, groupIds) {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const menuItemResult = await client.query(
+            'SELECT id FROM menu_items WHERE id = $1 FOR UPDATE',
+            [menuItemId]
+        );
+
+        if (!menuItemResult.rows[0]) {
+            const error = new Error('餐點不存在');
+            error.code = 'RESOURCE_NOT_FOUND';
+            throw error;
+        }
+
+        if (groupIds.length > 0) {
+            const groupsResult = await client.query(
+                'SELECT id FROM customization_groups WHERE id = ANY($1::BIGINT[])',
+                [groupIds]
+            );
+
+            if (groupsResult.rows.length !== groupIds.length) {
+                const error = new Error('包含不存在的客製化群組 ID');
+                error.code = 'INVALID_GROUP_IDS';
+                throw error;
+            }
+        }
+
+        await client.query(
+            'DELETE FROM menu_item_customization_groups WHERE menu_item_id = $1',
+            [menuItemId]
+        );
+
+        if (groupIds.length > 0) {
+            await client.query(
+                `
+                INSERT INTO menu_item_customization_groups (menu_item_id, group_id)
+                SELECT $1, UNNEST($2::BIGINT[])
+                `,
+                [menuItemId, groupIds]
+            );
+        }
+
+        const result = await client.query(
+            `
+            SELECT group_id::text AS group_id
+            FROM menu_item_customization_groups
+            WHERE menu_item_id = $1
+            ORDER BY group_id
+            `,
+            [menuItemId]
+        );
+
+        await client.query('COMMIT');
+        return result.rows.map(row => row.group_id);
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}

@@ -3,7 +3,8 @@ import {
     getMenuItems,
     editMenuItem,
     changeMenuItemStatus,
-    setMenuItemRecipes
+    setMenuItemRecipes,
+    setMenuItemCustomizationGroups
 } from './menu-items.service.js';
 
 export async function createMenuItemController(req, res, next) {
@@ -166,7 +167,47 @@ export async function updateMenuItemRecipesController(req, res, next) {
         }
 
         if (error.code === 'INVALID_MATERIAL_IDS') {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'VALIDATION_ERROR',
+                    message: error.message
+                }
+            });
+        }
+
+        return next(error);
+    }
+}
+
+export async function updateMenuItemCustomizationGroupsController(req, res, next) {
+    try {
+        const groupIds = await setMenuItemCustomizationGroups(
+            req.validatedParams.id,
+            req.body.group_ids
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: '餐點適用的客製化群組已成功更新',
+            data: {
+                menu_item_id: req.validatedParams.id,
+                group_ids: groupIds
+            }
+        });
+    } catch (error) {
+        if (error.code === 'RESOURCE_NOT_FOUND') {
             return res.status(404).json({
+                success: false,
+                error: {
+                    code: 'RESOURCE_NOT_FOUND',
+                    message: error.message
+                }
+            });
+        }
+
+        if (error.code === 'INVALID_GROUP_IDS') {
+            return res.status(400).json({
                 success: false,
                 error: {
                     code: 'VALIDATION_ERROR',

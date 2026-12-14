@@ -38,6 +38,19 @@ export const updateMenuItemRecipesSchema = z.object({
     })
 }).strict();
 
+export const updateMenuItemCustomizationGroupsSchema = z.object({
+    group_ids: z.array(z.union([
+        z.string().regex(/^[1-9]\d*$/, {
+            message: "group_id 必須是正整數"
+        }),
+        z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+    ]).transform((value) => String(value))).refine((groupIds) => {
+        return groupIds.length === new Set(groupIds).size;
+    }, {
+        message: "group_ids 不能重複"
+    })
+}).strict();
+
 export const updateMenuItemSchema = z.object({
     category_id: z.string().regex(/^[1-9]\d*$/, {
         message: "分類 ID 必須是正整數"
