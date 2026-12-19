@@ -45,6 +45,17 @@ export const listOrdersQuerySchema = z.object({
     message: 'end_date 不可早於 start_date'
 });
 
+export const orderIdParamSchema = z.object({
+    id: z.string()
+        .regex(/^[1-9]\d*$/, {
+            message: '訂單 ID 必須是正整數'
+        })
+        .refine(id => id.length < 19
+            || (id.length === 19 && id <= '9223372036854775807'), {
+            message: '訂單 ID 超出資料庫可接受範圍'
+        })
+});
+
 export const createOrderSchema = z.object({
     order_type: z.enum(['內用', '外帶', '外送']),
     table_no: z.string().trim().min(1).max(20).nullable().optional(),

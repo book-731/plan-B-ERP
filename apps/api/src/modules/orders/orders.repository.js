@@ -96,6 +96,85 @@ export async function findOrders({
     };
 }
 
+export async function findOrderById(orderId) {
+    const result = await pool.query(
+        `
+        SELECT
+            o.id::text AS id,
+            o.order_no,
+            o.user_id::text AS user_id,
+            o.order_type,
+            o.table_no,
+            o.status,
+            o.subtotal::text AS subtotal,
+            o.discount_amount::text AS discount_amount,
+            o.service_fee::text AS service_fee,
+            o.total_amount::text AS total_amount,
+            o.created_at,
+            COALESCE(
+                (
+                    SELECT json_agg(
+                        json_build_object(
+                            'id', oi.id::text,
+                            'menu_item_id', oi.menu_item_id::text,
+                            'menu_item_name', mi.name,
+                            'quantity', oi.quantity,
+                            'unit_price', oi.unit_price::text,
+                            'subtotal', oi.subtotal::text,
+                            'customizations',
+                            COALESCE(
+                                (
+                                    SELECT json_agg(
+                                        json_build_object(
+                                            'option_id', cio.option_id::text,
+                                            'option_name', co.name,
+                                            'group_id', co.group_id::text,
+                                            'group_name', cg.name,
+                                            'extra_price', cio.extra_price::text
+                                        )
+                                        ORDER BY cio.id
+                                    )
+                                    FROM order_item_customizations cio
+                                    JOIN customization_options co ON co.id = cio.option_id
+                                    JOIN customization_groups cg ON cg.id = co.group_id
+                                    WHERE cio.order_item_id = oi.id
+                                ),
+                                '[]'::json
+                            )
+                        )
+                        ORDER BY oi.id
+                    )
+                    FROM order_items oi
+                    JOIN menu_items mi ON mi.id = oi.menu_item_id
+                    WHERE oi.order_id = o.id
+                ),
+                '[]'::json
+            ) AS items,
+            COALESCE(
+                (
+                    SELECT json_agg(
+                        json_build_object(
+                            'id', p.id::text,
+                            'payment_method', p.payment_method,
+                            'amount', p.amount::text,
+                            'paid_at', p.paid_at
+                        )
+                        ORDER BY p.paid_at, p.id
+                    )
+                    FROM payments p
+                    WHERE p.order_id = o.id
+                ),
+                '[]'::json
+            ) AS payments
+        FROM orders o
+        WHERE o.id = $1
+        `,
+        [orderId]
+    );
+
+    return result.rows[0] ?? null;
+}
+
 export async function createOrderTransaction({ userId, order, idempotencyId }) {
     const client = await pool.connect();
 
