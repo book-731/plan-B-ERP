@@ -15,6 +15,36 @@ const moneySchema = z.string()
         message: '金額不可超過 99999999.99'
     });
 
+const dateSchema = z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, {
+        message: '日期格式必須為 YYYY-MM-DD'
+    })
+    .refine(value => {
+        const date = new Date(`${value}T00:00:00.000Z`);
+        return Number(value.slice(0, 4)) >= 1
+            && !Number.isNaN(date.getTime())
+            && date.toISOString().slice(0, 10) === value;
+    }, {
+        message: '日期無效'
+    });
+
+export const listOrdersQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    page_size: z.coerce.number().int().min(1).max(100).default(20),
+    start_date: dateSchema.optional(),
+    end_date: dateSchema.optional(),
+    status: z.enum(['待處理', '製作中', '已完成', '已取消']).optional(),
+    order_type: z.enum(['內用', '外帶', '外送']).optional(),
+    table_no: z.string().trim().min(1).max(20).optional()
+}).refine(data => (
+    data.start_date === undefined
+    || data.end_date === undefined
+    || data.start_date <= data.end_date
+), {
+    path: ['end_date'],
+    message: 'end_date 不可早於 start_date'
+});
+
 export const createOrderSchema = z.object({
     order_type: z.enum(['內用', '外帶', '外送']),
     table_no: z.string().trim().min(1).max(20).nullable().optional(),

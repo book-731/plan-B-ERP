@@ -8,6 +8,94 @@ import {
 import { deductOrderInventory } from './orders-inventory.repository.js';
 import { completeOrderIdempotency } from './orders-idempotency.repository.js';
 
+export async function findOrders({
+    page,
+    page_size,
+    start_date,
+    end_date,
+    status,
+    order_type,
+    table_no
+}) {
+    const conditions = [];
+    const values = [];
+
+    if (start_date !== undefined) {
+        values.push(start_date);
+        conditions.push(
+            `o.created_at >= ($${values.length}::date::timestamp AT TIME ZONE 'Asia/Taipei')`
+        );
+    }
+
+    if (end_date !== undefined) {
+        values.push(end_date);
+        conditions.push(
+            `o.created_at < (($${values.length}::date + 1)::timestamp AT TIME ZONE 'Asia/Taipei')`
+        );
+    }
+
+    if (status !== undefined) {
+        values.push(status);
+        conditions.push(`o.status = $${values.length}`);
+    }
+
+    if (order_type !== undefined) {
+        values.push(order_type);
+        conditions.push(`o.order_type = $${values.length}`);
+    }
+
+    if (table_no !== undefined) {
+        values.push(table_no);
+        conditions.push(`o.table_no = $${values.length}`);
+    }
+
+    const whereClause = conditions.length > 0
+        ? `WHERE ${conditions.join(' AND ')}`
+        : '';
+    const filterValues = [...values];
+    values.push(page_size);
+    const limitIndex = values.length;
+    values.push((page - 1) * page_size);
+    const offsetIndex = values.length;
+
+    const [ordersResult, countResult] = await Promise.all([
+        pool.query(
+            `
+            SELECT
+                o.id::text AS id,
+                o.order_no,
+                o.user_id::text AS user_id,
+                o.order_type,
+                o.table_no,
+                o.status,
+                o.subtotal::text AS subtotal,
+                o.discount_amount::text AS discount_amount,
+                o.service_fee::text AS service_fee,
+                o.total_amount::text AS total_amount,
+                o.created_at
+            FROM orders o
+            ${whereClause}
+            ORDER BY o.created_at DESC, o.id DESC
+            LIMIT $${limitIndex} OFFSET $${offsetIndex}
+            `,
+            values
+        ),
+        pool.query(
+            `
+            SELECT COUNT(*)::text AS total
+            FROM orders o
+            ${whereClause}
+            `,
+            filterValues
+        )
+    ]);
+
+    return {
+        orders: ordersResult.rows,
+        total: Number(countResult.rows[0].total)
+    };
+}
+
 export async function createOrderTransaction({ userId, order, idempotencyId }) {
     const client = await pool.connect();
 

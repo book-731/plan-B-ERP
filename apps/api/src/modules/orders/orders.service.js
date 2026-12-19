@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createOrderTransaction } from './orders.repository.js';
+import { createOrderTransaction, findOrders } from './orders.repository.js';
 import {
     claimOrderIdempotency,
     markOrderIdempotencyFailed
@@ -18,6 +18,17 @@ function sortObjectKeys(value) {
     }
 
     return value;
+}
+
+export async function listOrders(filters) {
+    const { orders, total } = await findOrders(filters);
+
+    return {
+        orders,
+        page: filters.page,
+        page_size: filters.page_size,
+        total
+    };
 }
 
 export async function submitOrder({
