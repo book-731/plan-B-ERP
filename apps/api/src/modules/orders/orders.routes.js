@@ -5,12 +5,14 @@ import { validateBody } from '../../middlewares/validateBody.js';
 import { validateQuery } from '../../middlewares/validateQuery.js';
 import { validateIdempotencyKey } from '../../middlewares/validateIdempotencyKey.js';
 import {
+    addOrderPaymentSchema,
     createOrderSchema,
     listOrdersQuerySchema,
     orderIdParamSchema,
     updateOrderStatusSchema
 } from './orders.validation.js';
 import {
+    addOrderPaymentController,
     createOrderController,
     getOrderByIdController,
     listOrdersController,
@@ -54,6 +56,16 @@ router.patch(
     requireAdditionalCancelPermission,
     validateIdempotencyKey,
     updateOrderStatusController
+);
+
+router.post(
+    '/:id/payments',
+    authenticate,
+    validateParams(orderIdParamSchema),
+    requirePermission('order:payment'),
+    validateIdempotencyKey,
+    validateBody(addOrderPaymentSchema),
+    addOrderPaymentController
 );
 
 router.post(

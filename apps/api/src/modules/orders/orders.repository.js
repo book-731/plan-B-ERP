@@ -3,7 +3,8 @@ import {
     createOrderError,
     fromScaledInteger,
     makeOrderNumber,
-    prepareOrder
+    prepareOrder,
+    toScaledInteger
 } from './orders.calculations.js';
 import {
     deductOrderInventory,
@@ -256,6 +257,100 @@ export async function updateOrderStatusTransaction({
 
         return {
             status: 200,
+            body: responseBody
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export async function addOrderPaymentTransaction({
+    orderId,
+    paymentMethod,
+    amount,
+    idempotencyId
+}) {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const orderResult = await client.query(
+            `
+            SELECT status, total_amount::text AS total_amount
+            FROM orders
+            WHERE id = $1
+            FOR UPDATE
+            `,
+            [orderId]
+        );
+        const order = orderResult.rows[0];
+
+        if (!order) {
+            throw createOrderError('RESOURCE_NOT_FOUND', '找不到指定的訂單', 404);
+        }
+        if (order.status === '已取消') {
+            throw createOrderError(
+                'ORDER_CANCELLED',
+                '已取消的訂單不可新增付款',
+                422
+            );
+        }
+
+        const paymentTotalResult = await client.query(
+            `
+            SELECT COALESCE(SUM(amount), 0)::text AS paid_amount
+            FROM payments
+            WHERE order_id = $1
+            `,
+            [orderId]
+        );
+        const paidAmount = toScaledInteger(
+            paymentTotalResult.rows[0].paid_amount,
+            2
+        );
+        const paymentAmount = toScaledInteger(amount, 2);
+        const totalAmount = toScaledInteger(order.total_amount, 2);
+
+        if (paidAmount + paymentAmount > totalAmount) {
+            throw createOrderError(
+                'PAYMENT_EXCEEDS_TOTAL',
+                '累計付款金額不可超過訂單應付金額'
+            );
+        }
+
+        const paymentResult = await client.query(
+            `
+            INSERT INTO payments (order_id, payment_method, amount)
+            VALUES ($1, $2, $3)
+            RETURNING
+                id::text AS id,
+                order_id::text AS order_id,
+                payment_method,
+                amount::text AS amount,
+                paid_at
+            `,
+            [orderId, paymentMethod, amount]
+        );
+        const responseBody = {
+            success: true,
+            message: '付款紀錄已成功新增',
+            data: paymentResult.rows[0]
+        };
+
+        await completeOrderIdempotency(
+            client,
+            idempotencyId,
+            responseBody,
+            201
+        );
+        await client.query('COMMIT');
+
+        return {
+            status: 201,
             body: responseBody
         };
     } catch (error) {

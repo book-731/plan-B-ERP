@@ -1,4 +1,5 @@
 import {
+    addOrderPayment,
     changeOrderStatus,
     getOrderById,
     listOrders,
@@ -69,6 +70,21 @@ export async function updateOrderStatusController(req, res, next) {
             orderId: req.validatedParams.id,
             idempotencyKey: req.idempotencyKey,
             status: req.body.status
+        });
+
+        return res.status(result.status).json(result.body);
+    } catch (error) {
+        return next(error);
+    }
+}
+
+export async function addOrderPaymentController(req, res, next) {
+    try {
+        const result = await addOrderPayment({
+            userId: req.auth.userId,
+            orderId: req.validatedParams.id,
+            idempotencyKey: req.idempotencyKey,
+            payment: req.body
         });
 
         return res.status(result.status).json(result.body);
