@@ -3,9 +3,13 @@ import {
     createOrderError,
     fromScaledInteger,
     makeOrderNumber,
-    prepareOrder
+    prepareOrder,
+    toScaledInteger
 } from './orders.calculations.js';
-import { deductOrderInventory } from './orders-inventory.repository.js';
+import {
+    deductOrderInventory,
+    restockCancelledOrderInventory
+} from './orders-inventory.repository.js';
 import { completeOrderIdempotency } from './orders-idempotency.repository.js';
 
 export async function findOrders({
@@ -173,6 +177,188 @@ export async function findOrderById(orderId) {
     );
 
     return result.rows[0] ?? null;
+}
+
+export async function updateOrderStatusTransaction({
+    orderId,
+    status,
+    idempotencyId
+}) {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const orderResult = await client.query(
+            `
+            SELECT id::text AS id, order_no, status
+            FROM orders
+            WHERE id = $1
+            FOR UPDATE
+            `,
+            [orderId]
+        );
+        const order = orderResult.rows[0];
+
+        if (!order) {
+            throw createOrderError('RESOURCE_NOT_FOUND', '找不到指定的訂單', 404);
+        }
+
+        const allowedTransitions = {
+            '待處理': ['製作中', '已取消'],
+            '製作中': ['已完成', '已取消'],
+            '已完成': [],
+            '已取消': []
+        };
+
+        if (!allowedTransitions[order.status].includes(status)) {
+            throw createOrderError(
+                'INVALID_STATUS_TRANSITION',
+                `無法將訂單狀態從「${order.status}」變更為「${status}」`,
+                422
+            );
+        }
+
+        let restockedItemsCount = 0;
+        if (status === '已取消') {
+            restockedItemsCount = await restockCancelledOrderInventory(
+                client,
+                orderId
+            );
+        }
+
+        const updatedOrderResult = await client.query(
+            `
+            UPDATE orders
+            SET status = $1
+            WHERE id = $2
+            RETURNING id::text AS id, order_no, status
+            `,
+            [status, orderId]
+        );
+        const updatedOrder = updatedOrderResult.rows[0];
+        const responseBody = {
+            success: true,
+            message: status === '已取消'
+                ? '訂單已取消，相關原物料庫存已完成取消回補'
+                : '訂單狀態已成功更新',
+            data: status === '已取消'
+                ? { ...updatedOrder, restocked_items_count: restockedItemsCount }
+                : updatedOrder
+        };
+
+        await completeOrderIdempotency(
+            client,
+            idempotencyId,
+            responseBody,
+            200
+        );
+        await client.query('COMMIT');
+
+        return {
+            status: 200,
+            body: responseBody
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export async function addOrderPaymentTransaction({
+    orderId,
+    paymentMethod,
+    amount,
+    idempotencyId
+}) {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const orderResult = await client.query(
+            `
+            SELECT status, total_amount::text AS total_amount
+            FROM orders
+            WHERE id = $1
+            FOR UPDATE
+            `,
+            [orderId]
+        );
+        const order = orderResult.rows[0];
+
+        if (!order) {
+            throw createOrderError('RESOURCE_NOT_FOUND', '找不到指定的訂單', 404);
+        }
+        if (order.status === '已取消') {
+            throw createOrderError(
+                'ORDER_CANCELLED',
+                '已取消的訂單不可新增付款',
+                422
+            );
+        }
+
+        const paymentTotalResult = await client.query(
+            `
+            SELECT COALESCE(SUM(amount), 0)::text AS paid_amount
+            FROM payments
+            WHERE order_id = $1
+            `,
+            [orderId]
+        );
+        const paidAmount = toScaledInteger(
+            paymentTotalResult.rows[0].paid_amount,
+            2
+        );
+        const paymentAmount = toScaledInteger(amount, 2);
+        const totalAmount = toScaledInteger(order.total_amount, 2);
+
+        if (paidAmount + paymentAmount > totalAmount) {
+            throw createOrderError(
+                'PAYMENT_EXCEEDS_TOTAL',
+                '累計付款金額不可超過訂單應付金額'
+            );
+        }
+
+        const paymentResult = await client.query(
+            `
+            INSERT INTO payments (order_id, payment_method, amount)
+            VALUES ($1, $2, $3)
+            RETURNING
+                id::text AS id,
+                order_id::text AS order_id,
+                payment_method,
+                amount::text AS amount,
+                paid_at
+            `,
+            [orderId, paymentMethod, amount]
+        );
+        const responseBody = {
+            success: true,
+            message: '付款紀錄已成功新增',
+            data: paymentResult.rows[0]
+        };
+
+        await completeOrderIdempotency(
+            client,
+            idempotencyId,
+            responseBody,
+            201
+        );
+        await client.query('COMMIT');
+
+        return {
+            status: 201,
+            body: responseBody
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
 }
 
 export async function createOrderTransaction({ userId, order, idempotencyId }) {
