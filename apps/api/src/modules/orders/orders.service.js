@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import {
     createOrderTransaction,
     findOrderById,
-    findOrders
+    findOrders,
+    updateOrderStatusTransaction
 } from './orders.repository.js';
 import {
     claimOrderIdempotency,
@@ -37,6 +38,42 @@ export async function listOrders(filters) {
 
 export async function getOrderById(orderId) {
     return findOrderById(orderId);
+}
+
+export async function changeOrderStatus({
+    userId,
+    orderId,
+    idempotencyKey,
+    status
+}) {
+    const requestHash = createHash('sha256')
+        .update(JSON.stringify({ status }))
+        .digest('hex');
+    const requestPath = `/api/v1/orders/${orderId}/status`;
+    const claim = await claimOrderIdempotency({
+        actorKey: userId,
+        idempotencyKey,
+        requestHash,
+        requestPath,
+        httpMethod: 'PATCH'
+    });
+
+    if (claim.response) {
+        return claim.response;
+    }
+
+    try {
+        return await updateOrderStatusTransaction({
+            orderId,
+            status,
+            idempotencyId: claim.id
+        });
+    } catch (error) {
+        if (!error.httpStatus) {
+            console.error(error);
+        }
+        return markOrderIdempotencyFailed(claim.id, error);
+    }
 }
 
 export async function submitOrder({

@@ -67,18 +67,19 @@ export async function claimOrderIdempotency({
     actorKey,
     idempotencyKey,
     requestHash,
-    requestPath
+    requestPath,
+    httpMethod = 'POST'
 }) {
     await pool.query(
         `
         DELETE FROM idempotency_keys
         WHERE actor_key = $1
-          AND http_method = 'POST'
-          AND request_path = $2
-          AND idempotency_key = $3
+          AND http_method = $2
+          AND request_path = $3
+          AND idempotency_key = $4
           AND expires_at <= CURRENT_TIMESTAMP
         `,
-        [actorKey, requestPath, idempotencyKey]
+        [actorKey, httpMethod, requestPath, idempotencyKey]
     );
 
     const insertResult = await pool.query(
@@ -91,12 +92,12 @@ export async function claimOrderIdempotency({
             request_hash,
             status
         )
-        VALUES ($1, 'POST', $2, $3, $4, 'PROCESSING')
+        VALUES ($1, $2, $3, $4, $5, 'PROCESSING')
         ON CONFLICT (actor_key, http_method, request_path, idempotency_key)
         DO NOTHING
         RETURNING id::text AS id
         `,
-        [actorKey, requestPath, idempotencyKey, requestHash]
+        [actorKey, httpMethod, requestPath, idempotencyKey, requestHash]
     );
 
     if (insertResult.rows[0]) {
@@ -114,11 +115,11 @@ export async function claimOrderIdempotency({
             response_body
         FROM idempotency_keys
         WHERE actor_key = $1
-          AND http_method = 'POST'
-          AND request_path = $2
-          AND idempotency_key = $3
+          AND http_method = $2
+          AND request_path = $3
+          AND idempotency_key = $4
         `,
-        [actorKey, requestPath, idempotencyKey]
+        [actorKey, httpMethod, requestPath, idempotencyKey]
     );
     const existing = existingResult.rows[0];
 
@@ -204,17 +205,22 @@ export async function claimOrderIdempotency({
     return inProgressResponse();
 }
 
-export async function completeOrderIdempotency(client, id, responseBody) {
+export async function completeOrderIdempotency(
+    client,
+    id,
+    responseBody,
+    responseStatus = 201
+) {
     await client.query(
         `
         UPDATE idempotency_keys
         SET status = 'COMPLETED',
             retryable = FALSE,
-            response_status = 201,
+            response_status = $3,
             response_body = $2::jsonb
         WHERE id = $1
         `,
-        [id, JSON.stringify(responseBody)]
+        [id, JSON.stringify(responseBody), responseStatus]
     );
 }
 

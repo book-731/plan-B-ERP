@@ -7,16 +7,27 @@ import { validateIdempotencyKey } from '../../middlewares/validateIdempotencyKey
 import {
     createOrderSchema,
     listOrdersQuerySchema,
-    orderIdParamSchema
+    orderIdParamSchema,
+    updateOrderStatusSchema
 } from './orders.validation.js';
 import {
     createOrderController,
     getOrderByIdController,
-    listOrdersController
+    listOrdersController,
+    updateOrderStatusController
 } from './orders.controller.js';
 import { validateParams } from '../../middlewares/validateParams.js';
 
 const router = express.Router();
+const requireOrderCancelPermission = requirePermission('order:cancel');
+
+function requireAdditionalCancelPermission(req, res, next) {
+    if (req.body.status !== '已取消') {
+        return next();
+    }
+
+    return requireOrderCancelPermission(req, res, next);
+}
 
 router.get(
     '/',
@@ -32,6 +43,17 @@ router.get(
     requirePermission('order:read'),
     validateParams(orderIdParamSchema),
     getOrderByIdController
+);
+
+router.patch(
+    '/:id/status',
+    authenticate,
+    validateParams(orderIdParamSchema),
+    validateBody(updateOrderStatusSchema),
+    requirePermission('order:status'),
+    requireAdditionalCancelPermission,
+    validateIdempotencyKey,
+    updateOrderStatusController
 );
 
 router.post(

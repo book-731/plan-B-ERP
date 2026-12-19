@@ -56,6 +56,10 @@ export const orderIdParamSchema = z.object({
         })
 });
 
+export const updateOrderStatusSchema = z.object({
+    status: z.enum(['製作中', '已完成', '已取消'])
+}).strict();
+
 export const createOrderSchema = z.object({
     order_type: z.enum(['內用', '外帶', '外送']),
     table_no: z.string().trim().min(1).max(20).nullable().optional(),

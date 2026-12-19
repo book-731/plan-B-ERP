@@ -9,9 +9,12 @@ export function createOrderError(code, message, status = 400) {
 
 export function toScaledInteger(value, scale) {
     const [whole, fraction = ''] = String(value).split('.');
+    const negative = whole.startsWith('-');
+    const absoluteWhole = negative ? whole.slice(1) : whole;
     const factor = 10n ** BigInt(scale);
     const fractionalValue = BigInt((fraction + '0'.repeat(scale)).slice(0, scale));
-    return BigInt(whole) * factor + fractionalValue;
+    const scaledValue = BigInt(absoluteWhole) * factor + fractionalValue;
+    return negative ? -scaledValue : scaledValue;
 }
 
 export function fromScaledInteger(value, scale) {

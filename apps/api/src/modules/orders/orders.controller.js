@@ -1,4 +1,9 @@
-import { getOrderById, listOrders, submitOrder } from './orders.service.js';
+import {
+    changeOrderStatus,
+    getOrderById,
+    listOrders,
+    submitOrder
+} from './orders.service.js';
 
 export async function listOrdersController(req, res, next) {
     try {
@@ -49,6 +54,21 @@ export async function createOrderController(req, res, next) {
             userId: req.auth.userId,
             idempotencyKey: req.idempotencyKey,
             order: req.body
+        });
+
+        return res.status(result.status).json(result.body);
+    } catch (error) {
+        return next(error);
+    }
+}
+
+export async function updateOrderStatusController(req, res, next) {
+    try {
+        const result = await changeOrderStatus({
+            userId: req.auth.userId,
+            orderId: req.validatedParams.id,
+            idempotencyKey: req.idempotencyKey,
+            status: req.body.status
         });
 
         return res.status(result.status).json(result.body);
