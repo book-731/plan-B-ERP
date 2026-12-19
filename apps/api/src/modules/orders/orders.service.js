@@ -1,0 +1,54 @@
+import { createHash } from 'node:crypto';
+import { createOrderTransaction } from './orders.repository.js';
+import {
+    claimOrderIdempotency,
+    markOrderIdempotencyFailed
+} from './orders-idempotency.repository.js';
+
+function sortObjectKeys(value) {
+    if (Array.isArray(value)) {
+        return value.map(sortObjectKeys);
+    }
+
+    if (value !== null && typeof value === 'object') {
+        return Object.keys(value).sort().reduce((sorted, key) => {
+            sorted[key] = sortObjectKeys(value[key]);
+            return sorted;
+        }, {});
+    }
+
+    return value;
+}
+
+export async function submitOrder({
+    userId,
+    idempotencyKey,
+    order
+}) {
+    const requestHash = createHash('sha256')
+        .update(JSON.stringify(sortObjectKeys(order)))
+        .digest('hex');
+    const claim = await claimOrderIdempotency({
+        actorKey: userId,
+        idempotencyKey,
+        requestHash,
+        requestPath: '/api/v1/orders'
+    });
+
+    if (claim.response) {
+        return claim.response;
+    }
+
+    try {
+        return await createOrderTransaction({
+            userId,
+            order,
+            idempotencyId: claim.id
+        });
+    } catch (error) {
+        if (!error.httpStatus) {
+            console.error(error);
+        }
+        return markOrderIdempotencyFailed(claim.id, error);
+    }
+}

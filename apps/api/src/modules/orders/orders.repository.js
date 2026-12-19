@@ -1,0 +1,258 @@
+import { pool } from '../../config/database.js';
+import {
+    createOrderError,
+    fromScaledInteger,
+    makeOrderNumber,
+    prepareOrder
+} from './orders.calculations.js';
+import { deductOrderInventory } from './orders-inventory.repository.js';
+import { completeOrderIdempotency } from './orders-idempotency.repository.js';
+
+export async function createOrderTransaction({ userId, order, idempotencyId }) {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const requestedMenuItemIds = [...new Set(
+            order.items.map(item => item.menu_item_id)
+        )];
+        const menuItemsResult = await client.query(
+            `
+            SELECT
+                id::text AS id,
+                name,
+                price::text AS price,
+                is_combo,
+                status
+            FROM menu_items
+            WHERE id = ANY($1::BIGINT[])
+            FOR SHARE
+            `,
+            [requestedMenuItemIds]
+        );
+        const menuItemsById = new Map(
+            menuItemsResult.rows.map(item => [item.id, item])
+        );
+
+        if (menuItemsById.size !== requestedMenuItemIds.length) {
+            throw createOrderError('INVALID_MENU_ITEMS', '包含不存在的餐點');
+        }
+
+        const comboMenuItemIds = [...menuItemsById.values()]
+            .filter(menuItem => menuItem.is_combo)
+            .map(menuItem => menuItem.id);
+        const comboItemsResult = comboMenuItemIds.length > 0
+            ? await client.query(
+                `
+                SELECT
+                    combo_item_id::text AS combo_item_id,
+                    included_item_id::text AS included_item_id,
+                    quantity
+                FROM combo_items
+                WHERE combo_item_id = ANY($1::BIGINT[])
+                ORDER BY combo_item_id, included_item_id
+                `,
+                [comboMenuItemIds]
+            )
+            : { rows: [] };
+        const includedMenuItemIds = [...new Set(
+            comboItemsResult.rows.map(item => item.included_item_id)
+        )];
+        const includedItemsResult = includedMenuItemIds.length > 0
+            ? await client.query(
+                `
+                SELECT
+                    id::text AS id,
+                    is_combo,
+                    status
+                FROM menu_items
+                WHERE id = ANY($1::BIGINT[])
+                FOR SHARE
+                `,
+                [includedMenuItemIds]
+            )
+            : { rows: [] };
+
+        const boundGroupsResult = await client.query(
+            `
+            SELECT
+                micg.menu_item_id::text AS menu_item_id,
+                cg.id::text AS group_id,
+                cg.is_required,
+                cg.max_selections
+            FROM menu_item_customization_groups micg
+            JOIN customization_groups cg ON cg.id = micg.group_id
+            WHERE micg.menu_item_id = ANY($1::BIGINT[])
+            ORDER BY micg.menu_item_id, cg.id
+            `,
+            [requestedMenuItemIds]
+        );
+
+        const selectedOptionIds = [...new Set(
+            order.items.flatMap(item => item.customization_option_ids)
+        )];
+        const selectedOptionsResult = selectedOptionIds.length > 0
+            ? await client.query(
+                `
+                SELECT
+                    id::text AS id,
+                    group_id::text AS group_id,
+                    material_id::text AS material_id,
+                    extra_price::text AS extra_price,
+                    consume_qty::text AS consume_qty
+                FROM customization_options
+                WHERE id = ANY($1::BIGINT[])
+                `,
+                [selectedOptionIds]
+            )
+            : { rows: [] };
+
+        const recipeMenuItemIds = [...new Set([
+            ...requestedMenuItemIds.filter(id => !menuItemsById.get(id).is_combo),
+            ...includedMenuItemIds
+        ])];
+        const recipesResult = recipeMenuItemIds.length > 0
+            ? await client.query(
+                `
+                SELECT
+                    menu_item_id::text AS menu_item_id,
+                    material_id::text AS material_id,
+                    quantity::text AS quantity
+                FROM menu_item_recipes
+                WHERE menu_item_id = ANY($1::BIGINT[])
+                ORDER BY menu_item_id, material_id
+                `,
+                [recipeMenuItemIds]
+            )
+            : { rows: [] };
+
+        const {
+            preparedItems,
+            subtotalCents,
+            discountCents,
+            serviceFeeCents,
+            totalCents,
+            consumptionByMaterial
+        } = prepareOrder(order, {
+            menuItems: menuItemsResult.rows,
+            comboItems: comboItemsResult.rows,
+            includedMenuItems: includedItemsResult.rows,
+            boundGroups: boundGroupsResult.rows,
+            selectedOptions: selectedOptionsResult.rows,
+            recipes: recipesResult.rows
+        });
+
+        const orderResult = await client.query(
+            `
+            INSERT INTO orders (
+                order_no,
+                user_id,
+                order_type,
+                table_no,
+                subtotal,
+                discount_amount,
+                service_fee,
+                total_amount
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING
+                id::text AS id,
+                order_no,
+                status,
+                order_type,
+                subtotal::text AS subtotal,
+                discount_amount::text AS discount_amount,
+                service_fee::text AS service_fee,
+                total_amount::text AS total_amount,
+                created_at
+            `,
+            [
+                makeOrderNumber(),
+                userId,
+                order.order_type,
+                order.table_no ?? null,
+                fromScaledInteger(subtotalCents, 2),
+                fromScaledInteger(discountCents, 2),
+                fromScaledInteger(serviceFeeCents, 2),
+                fromScaledInteger(totalCents, 2)
+            ]
+        );
+        const createdOrder = orderResult.rows[0];
+
+        for (const item of preparedItems) {
+            const orderItemResult = await client.query(
+                `
+                INSERT INTO order_items (
+                    order_id,
+                    menu_item_id,
+                    quantity,
+                    unit_price,
+                    subtotal
+                )
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING id::text AS id
+                `,
+                [
+                    createdOrder.id,
+                    item.menu_item_id,
+                    item.quantity,
+                    fromScaledInteger(item.unitPriceCents, 2),
+                    fromScaledInteger(item.itemSubtotalCents, 2)
+                ]
+            );
+
+            for (const option of item.selectedOptions) {
+                await client.query(
+                    `
+                    INSERT INTO order_item_customizations (
+                        order_item_id,
+                        option_id,
+                        extra_price
+                    )
+                    VALUES ($1, $2, $3)
+                    `,
+                    [
+                        orderItemResult.rows[0].id,
+                        option.id,
+                        option.extra_price
+                    ]
+                );
+            }
+        }
+
+        for (const payment of order.payments) {
+            await client.query(
+                `
+                INSERT INTO payments (order_id, payment_method, amount)
+                VALUES ($1, $2, $3)
+                `,
+                [createdOrder.id, payment.payment_method, payment.amount]
+            );
+        }
+
+        await deductOrderInventory(
+            client,
+            createdOrder.id,
+            consumptionByMaterial
+        );
+
+        const responseBody = {
+            success: true,
+            message: '訂單已成功建立',
+            data: createdOrder
+        };
+        await completeOrderIdempotency(client, idempotencyId, responseBody);
+
+        await client.query('COMMIT');
+        return {
+            status: 201,
+            body: responseBody
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}
