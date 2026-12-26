@@ -129,6 +129,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .tabs button { border-radius: 7px; min-height: 38px; padding-inline: 15px; }
 .tabs button[aria-pressed="true"] { color: #07594e; background: #e0f3ee; border-color: #a1cfc5; }
+.permission-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
+.check-option { display: flex; align-items: flex-start; gap: 9px; padding: 9px; border: 1px solid var(--border); border-radius: 7px; }
+.check-option input { width: auto; min-height: auto; margin: 3px 0 0; }
+.check-option span { display: grid; gap: 3px; }
+.check-option small { color: var(--muted); font-weight: 450; }
 
 .form-grid {
     display: grid;

@@ -5,8 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "set \"DOTENV_CONFIG_PATH=C:\\Github_Project\\env暫存區\\.env\" && node src/server.js"
+    "test": "node --test",
+    "dev": "set \"DOTENV_CONFIG_PATH=C:\\Github_Project\\env暫存區\\.env\" && node --watch src/server.js"
   },
   "keywords": [],
   "author": "",

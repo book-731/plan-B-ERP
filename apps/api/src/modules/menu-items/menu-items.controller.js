@@ -1,6 +1,7 @@
 import {
     addMenuItem,
     getMenuItems,
+    getMenuItemRecipes,
     editMenuItem,
     changeMenuItemStatus,
     setMenuItemRecipes,
@@ -176,6 +177,31 @@ export async function updateMenuItemRecipesController(req, res, next) {
             });
         }
 
+        return next(error);
+    }
+}
+
+export async function getMenuItemRecipesController(req, res, next) {
+    try {
+        const recipes = await getMenuItemRecipes(req.validatedParams.id);
+        return res.status(200).json({
+            success: true,
+            message: '菜單項目配方已成功取得',
+            data: {
+                menu_item_id: req.validatedParams.id,
+                recipes
+            }
+        });
+    } catch (error) {
+        if (error.code === 'RESOURCE_NOT_FOUND') {
+            return res.status(404).json({
+                success: false,
+                error: {
+                    code: 'RESOURCE_NOT_FOUND',
+                    message: error.message
+                }
+            });
+        }
         return next(error);
     }
 }

@@ -1,4 +1,17 @@
-import { listRoles, addRole, setRolePermissions } from "./roles.service.js";
+import { listPermissions, listRoles, addRole, setRolePermissions } from "./roles.service.js";
+
+export async function listPermissionsController(req, res, next) {
+    try {
+        const permissions = await listPermissions();
+        return res.status(200).json({
+            success: true,
+            message: "查詢成功",
+            data: permissions
+        });
+    } catch (error) {
+        return next(error);
+    }
+}
 
 export async function listRolesController(req, res, next) { // 列出角色，並支援分頁
     try {

@@ -6,9 +6,17 @@ export async function findRoles({page, pageSize}){
     const [rolesResult, countResult] = await Promise.all([
         pool.query(
             `
-            SELECT id, name, description
-            FROM roles
-            ORDER BY id
+            SELECT
+                r.id::text AS id,
+                r.name,
+                r.description,
+                COALESCE((
+                    SELECT json_agg(rp.permission_id::text ORDER BY rp.permission_id)
+                    FROM role_permissions rp
+                    WHERE rp.role_id = r.id
+                ), '[]'::json) AS permission_ids
+            FROM roles r
+            ORDER BY r.id
             LIMIT $1 OFFSET $2
             `,
             [pageSize, offset]
@@ -20,6 +28,17 @@ export async function findRoles({page, pageSize}){
         roles: rolesResult.rows,
         total: Number(countResult.rows[0].count)
     };
+}
+
+export async function findPermissions() {
+    const result = await pool.query(
+        `
+        SELECT id::text AS id, code, name, module
+        FROM permissions
+        ORDER BY module, code
+        `
+    );
+    return result.rows;
 }
 
 export async function createRole({name, description}) {

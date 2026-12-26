@@ -1,4 +1,4 @@
-import { findRoles, createRole, replaceRolePermissions } from "./roles.repository.js";
+import { findRoles, findPermissions, createRole, replaceRolePermissions } from "./roles.repository.js";
 
 export async function listRoles({ page, page_size }) { // 列出角色，並支援分頁
     const { roles, total } = await findRoles({ page, pageSize: page_size });
@@ -9,6 +9,10 @@ export async function listRoles({ page, page_size }) { // 列出角色，並支�
         page_size,
         total
     };
+}
+
+export async function listPermissions() {
+    return findPermissions();
 }
 
 export async function addRole({ name, description }) { // 建立新角色

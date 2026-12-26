@@ -9,6 +9,8 @@ import customizationGroupsRoutes from "./modules/customization-groups/customizat
 import ordersRoutes from "./modules/orders/orders.routes.js";
 import workforceRoutes from "./modules/workforce/workforce.routes.js";
 import reportsRoutes from "./modules/reports/reports.routes.js";
+import inventoryRoutes from "./modules/inventory/inventory.routes.js";
+import purchasingRoutes from "./modules/purchasing/purchasing.routes.js";
 
 const app = express();
 
@@ -39,6 +41,8 @@ app.use('/api/v1/customization-groups', customizationGroupsRoutes);
 app.use('/api/v1/orders', ordersRoutes);
 
 app.use('/api/v1', workforceRoutes);
+app.use('/api/v1', inventoryRoutes);
+app.use('/api/v1', purchasingRoutes);
 app.use('/api/v1/reports', reportsRoutes);
 
 // 404 錯誤處理

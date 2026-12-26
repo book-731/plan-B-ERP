@@ -82,6 +82,8 @@ Authorization: Bearer <access_token>
 | `409` | `IDEMPOTENCY_REQUEST_IN_PROGRESS` | 相同的冪等識別已有請求正在處理中 | 
 | `422` | `INSUFFICIENT_STOCK` | 銷售扣庫或領料時，原物料 `current_stock` 不足（觸發 `current_stock >= 0` 保護） | 
 | `422` | `INVALID_STATUS_TRANSITION` | 狀態流轉不合法（如對「已取消」或「已完成」的訂單重複執行取消，或對「已驗收」的採購單重複驗收） | 
+| `422` | `ORDER_CANCELLED` | 已取消的訂單不可新增付款 | 
+| `400` | `PAYMENT_EXCEEDS_TOTAL` | 新增付款後的累計付款金額超過訂單應付金額 | 
 
 ### 1.5 交易冪等與伺服器計算規則
 
@@ -102,11 +104,14 @@ Authorization: Bearer <access_token>
 | `POST` | `/auth/login` | *(公開)* | 帳號密碼登入，取得 Token 與權限清單 | `users`, `roles`, `permissions` | 
 | `GET` | `/auth/me` | *(已登入)* | 取得當前登入帳號與關聯員工資料 | `users`, `employees` | 
 | `GET` | `/roles` | `role:read` | 查詢所有角色列表 | `roles` | 
+| `GET` | `/roles/permissions` | `role:read` | 查詢可指派的權限清單 | `permissions` |
 | `POST` | `/roles` | `role:write` | 新增角色 | `roles` | 
 | `PUT` | `/roles/{id}/permissions` | `role:write` | 設定角色權限（覆寫 `role_permissions`） | `role_permissions` | 
 | `GET` | `/users` | `user:read` | 查詢系統帳號列表（可依角色、啟用狀態篩選） | `users`, `employees`, `roles` | 
 | `POST` | `/users` | `user:write` | 建立新系統帳號並指派角色 | `users` | 
 | `PATCH` | `/users/{id}` | `user:write` | 修改帳號角色、重設密碼或切換 `is_active` 啟用狀態 | `users` | 
+
+`GET /roles` 的每筆角色另包含 `permission_ids` 欄位；前端可用它預先勾選既有指派。`GET /roles/permissions` 回傳權限的 `id`、`code`、`name` 與 `module`。
 
 ### 重點端點規格：`POST /api/v1/auth/login`
 
@@ -171,6 +176,7 @@ Authorization: Bearer <access_token>
 | `PUT` | `/categories/{id}` | `menu:write` | 修改分類名稱或排序 | `categories` | 
 | `DELETE` | `/categories/{id}` | `menu:write` | 刪除分類（若分類下仍有餐點則阻擋） | `categories` | 
 | `GET` | `/menu-items` | `menu:read` | 查詢餐點列表（含套餐內容與適用客製化群組） | `menu_items`, `combo_items` | 
+| `GET` | `/menu-items/{id}/recipes` | `menu:read` | 查詢餐點 BOM 配方 | `menu_item_recipes`, `materials` |
 | `POST` | `/menu-items` | `menu:write` | 新增單點餐點或套餐組合（`is_combo = true`） | `menu_items`, `combo_items` | 
 | `PUT` | `/menu-items/{id}` | `menu:write` | 更新餐點基本資料、價格、照片或套餐內容 | `menu_items`, `combo_items` | 
 | `PATCH` | `/menu-items/{id}/status` | `menu:write` | 快速切換販售狀態（`上架` / `停售` / `下架`） | `menu_items` | 
@@ -233,6 +239,31 @@ Authorization: Bearer <access_token>
 * 已取消訂單不得新增付款；累計付款金額不得超過訂單 `total_amount`。
 * 退款不透過本端點處理，應使用獨立的退款流程，並保留原始付款紀錄。
 * 必須先在同一個資料庫 transaction 中使用 `SELECT status, total_amount FROM orders WHERE id = $1 FOR UPDATE` 鎖定訂單，再查詢既有付款總額、驗證付款餘額，最後寫入新的 `payments` 紀錄。
+
+**Request Body**
+
+```json
+{
+  "payment_method": "現金",
+  "amount": "365.00"
+}
+```
+
+**Response (`201 Created`)**
+
+```json
+{
+  "success": true,
+  "message": "付款紀錄已成功新增",
+  "data": {
+    "id": "1",
+    "order_id": "1042",
+    "payment_method": "現金",
+    "amount": "365.00",
+    "paid_at": "2026-12-20T00:00:00.000Z"
+  }
+}
+```
 
 ### 重點端點規格：`POST /api/v1/orders`（建立訂單與銷售扣庫）
 
@@ -341,6 +372,8 @@ Idempotency-Key: cancel-order-1042
 | `POST` | `/inventory/adjustments` | `inventory:write` | 執行手動庫存異動（僅限 `領料`、`耗損`、`調整`） | `materials`, `inventory_transactions` | 
 | `GET` | `/inventory/transactions` | `inventory:read` | 查詢庫存異動流水紀錄（支援依物料、類型、關聯單號、日期查詢） | `inventory_transactions` | 
 
+> 初始化資料庫權限時，執行 `sql_command/seed_inventory_permissions.sql` 建立 `inventory:read` 與 `inventory:write`，再由角色設定將權限指派給需要的角色。
+
 ### 重點端點規格：`POST /api/v1/inventory/adjustments`
 
 **Request Body**
@@ -369,6 +402,14 @@ Idempotency-Key: inventory-adjustment-20261120-0001
 >
 > * **庫存一致性**：手動異動 API 必須先以 `SELECT ... FOR UPDATE` 鎖定 `materials`，驗證 `current_stock + change_qty >= 0`，再以同一個交易更新 `current_stock` 並寫入 `after_qty`；`after_qty` 不接受客戶端傳入。
 
+### 庫存管理 API 請求與回應
+
+* `GET /api/v1/materials` 與 `GET /api/v1/materials/low-stock` 支援 `page`、`page_size`、`category` 查詢參數；`category` 可為 `食材`、`飲料` 或 `包材`。清單回傳 `data` 陣列及 `meta` 分頁資訊。
+* `POST /api/v1/materials` 需傳送 `Idempotency-Key`，Body 欄位為 `name`、`category`、`unit`、`safety_stock`。建立時 `current_stock` 預設為 0；初始庫存應使用庫存異動流程寫入，保留流水紀錄。
+* `PUT /api/v1/materials/{id}` 可更新 `name`、`unit`、`safety_stock` 中一個以上欄位，不直接修改目前庫存或分類。
+* `POST /api/v1/inventory/adjustments` 需傳送 `Idempotency-Key`；`material_id`、`transaction_type`、`change_qty` 為必填。`change_qty` 使用字串，精度最多三位小數；`領料`、`耗損` 必須為負數，`調整` 可正可負但不得使庫存小於 0。
+* `GET /api/v1/inventory/transactions` 支援 `page`、`page_size`、`material_id`、`transaction_type`、`order_id`、`purchase_order_id`、`start_date`、`end_date` 查詢參數。日期區間包含起訖日，關聯訂單／採購單 ID 可分別用於稽核追蹤。
+
 ## 6. 模組五：採購與供應商管理
 
 ### 端點總覽
@@ -383,6 +424,14 @@ Idempotency-Key: inventory-adjustment-20261120-0001
 | `PUT` | `/purchase-orders/{id}` | `po:write` | 修改 `草稿` 狀態的採購單明細與預計到貨日 | `purchase_orders`, `purchase_order_items` | 
 | `PATCH` | `/purchase-orders/{id}/submit` | `po:write` | 確認下單（狀態由 `草稿` 變更為 `已下單`） | `purchase_orders` | 
 | `POST` | `/purchase-orders/{id}/receive` | `po:receive` | 執行進貨驗收，累計驗收量並自動寫入 `進貨` 庫存異動 | `purchase_orders`, `purchase_order_items`, `materials`, `inventory_transactions` | 
+
+> 初始化資料庫權限時，執行 `sql_command/seed_purchasing_permissions.sql` 建立 `po:read`、`po:write` 與 `po:receive`，再由角色設定將權限指派給需要的角色。
+
+* `GET /api/v1/suppliers` 支援 `page`、`page_size` 分頁。新增供應商需傳送 `Idempotency-Key`，Body 欄位為 `name`、`contact_person`、`phone`、`tax_id`、`payment_terms`；更新時可提供 `contact_person`、`phone`、`tax_id` 中一個以上欄位。
+* `GET /api/v1/purchase-orders` 支援 `page`、`page_size`、`supplier_id`、`status`、`start_date`、`end_date`；清單會包含供應商名稱及採購明細。
+* 建立採購單需傳送 `Idempotency-Key`，Body 包含 `supplier_id`、選填的 `expected_date`，以及至少一筆 `items`（`material_id`、`ordered_qty`、`unit_price`）。採購總額由伺服器計算，初始狀態為 `草稿`。
+* `PUT /api/v1/purchase-orders/{id}` 僅允許修改 `草稿`；可更新 `expected_date`、整組 `items`，或兩者皆更新。明細送入時會取代原明細並重新計算總額。
+* `PATCH /api/v1/purchase-orders/{id}/submit` 與進貨驗收皆需 `Idempotency-Key`。下單只允許 `草稿` 狀態；驗收只允許 `已下單` 或 `部分驗收` 狀態。
 
 ### 重點端點規格：`POST /api/v1/purchase-orders/{id}/receive`（進貨驗收）
 

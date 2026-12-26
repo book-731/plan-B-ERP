@@ -420,6 +420,36 @@ export async function replaceMenuItemRecipes(menuItemId, recipes) {
     }
 }
 
+export async function findMenuItemRecipes(menuItemId) {
+    const menuItemResult = await pool.query(
+        'SELECT id FROM menu_items WHERE id = $1',
+        [menuItemId]
+    );
+
+    if (!menuItemResult.rows[0]) {
+        const error = new Error('餐點不存在');
+        error.code = 'RESOURCE_NOT_FOUND';
+        throw error;
+    }
+
+    const result = await pool.query(
+        `
+        SELECT
+            recipe.material_id::text AS material_id,
+            material.name AS material_name,
+            material.unit,
+            recipe.quantity::text AS quantity
+        FROM menu_item_recipes AS recipe
+        JOIN materials AS material ON material.id = recipe.material_id
+        WHERE recipe.menu_item_id = $1
+        ORDER BY material.name, recipe.material_id
+        `,
+        [menuItemId]
+    );
+
+    return result.rows;
+}
+
 export async function replaceMenuItemCustomizationGroups(menuItemId, groupIds) {
     const client = await pool.connect();
 

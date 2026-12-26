@@ -15,6 +15,7 @@ import {
 } from './menu-items.validation.js';
 import {
     createMenuItemController,
+    getMenuItemRecipesController,
     listMenuItemsController,
     updateMenuItemController,
     updateMenuItemStatusController,
@@ -56,6 +57,14 @@ router.patch(
     validateParams(menuItemIdParamSchema),
     validateBody(updateMenuItemStatusSchema),
     updateMenuItemStatusController
+);
+
+router.get(
+    '/:id/recipes',
+    authenticate,
+    requirePermission('menu:read'),
+    validateParams(menuItemIdParamSchema),
+    getMenuItemRecipesController
 );
 
 router.put(

@@ -1,13 +1,16 @@
-# 模組六、七整合說明
+# 專案本機啟動與模組六、七說明
 
-模組六涵蓋員工主檔、班別、排班、打卡和請假簽核。模組七提供銷售、庫存耗用和出勤報表。操作介面在 `apps/web`，用原有 `/api/v1/auth/login` 登入。
+專案包含使用者與權限管理、菜單管理、POS 訂單、庫存、採購、員工排班考勤及營運報表。模組六涵蓋員工主檔、班別、排班、打卡和請假簽核；模組七提供銷售、庫存耗用和出勤報表。操作介面在 `apps/web`，用 `/api/v1/auth/login` 登入。
 
 ## 本機啟動
 
-1. 建立 PostgreSQL 資料庫。新資料庫執行 `sql_command/create_table.sql`，再執行 `sql_command/seed_modules_6_7_permissions.sql`。已有資料表的資料庫可直接執行權限 seed。
-2. 透過角色設定功能把所需權限指派給現有角色。打卡和送出請假申請的帳號須關聯 `users.employee_id`。主管帳號需要 `hr:read` 才能在介面看到待簽核清單。
-3. 在 `apps/api` 將 `.env.example` 複製為 `.env`，填入 `DB_HOST`、`DB_PORT`、`DB_USER`、`DB_PASSWORD`、`DB_NAME` 與自己的 `JWT_SECRET`。在此資料夾執行 `npm ci`、`npm start`。API 預設使用連接埠 3000。
-4. 另開終端機，在 `apps/web` 執行 `npm ci`、`npm run dev`，開啟終端機顯示的網址。前端使用 Node.js 20.19 以上的 20.x，或 Node.js 22.12 以上。Vite 預設將 `/api` 轉送到 `http://127.0.0.1:3000`。使用不同 API 位址時，在 `apps/web/.env.local` 設定 `ERP_API_TARGET`。
+1. 安裝 Node.js 20.19+ 或 22.12+，並建立 PostgreSQL 資料庫。新資料庫先執行 `sql_command/create_table.sql`。
+2. 執行 `sql_command/seed_modules_1_3_permissions.sql`、`sql_command/seed_inventory_permissions.sql`、`sql_command/seed_purchasing_permissions.sql`、`sql_command/seed_modules_6_7_permissions.sql`。權限 seed 可重複執行。
+3. 在 `apps/api` 將 `.env.example` 複製為 `.env`，填入 `DB_HOST`、`DB_PORT`、`DB_USER`、`DB_PASSWORD`、`DB_NAME` 與自己的 `JWT_SECRET`。在此資料夾執行 `npm ci`，再用 `npm run dev` 開發（檔案變更會自動重啟）或 `npm start` 啟動。API 預設使用連接埠 3000。
+4. 若要建立本機測試登入帳號，執行 `sql_command/test_login.sql`；它會建立「開發測試角色」及登入帳號，並授予帳號管理權限。使用角色與權限頁面將其他權限指派給適當角色。
+5. 另開終端機，在 `apps/web` 執行 `npm ci`、`npm run dev`，開啟終端機顯示的網址。Vite 預設將 `/api` 轉送到 `http://127.0.0.1:3000`。使用不同 API 位址時，在 `apps/web/.env.local` 設定 `ERP_API_TARGET`。
+
+執行 `cd apps/api` 後使用 `npm test` 可執行 API 單元測試；在 `apps/web` 執行 `npm run build` 可建置前端至 `apps/web/dist`。
 
 門市時區預設為 `Asia/Taipei`。改用其他時區時，將後端的 `ERP_TIME_ZONE` 和前端的 `VITE_ERP_TIME_ZONE` 設為同一個 IANA 時區名稱。請假表單會標示輸入所使用的裝置時區，提交時轉為含時區的 ISO 8601 字串。
 

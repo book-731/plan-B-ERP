@@ -4,6 +4,11 @@ import { useAction, useAuth, useResource } from './api.js';
 import { businessTimeZone, Field, Notice, QueryContent } from './ui.jsx';
 import { Attendance, Employees, LeaveRequests, Schedules, Shifts } from './workforce.jsx';
 import { Reports } from './reports.jsx';
+import { Inventory } from './inventory.jsx';
+import { Purchasing } from './purchasing.jsx';
+import { Administration } from './administration.jsx';
+import { MenuManagement } from './menu-management.jsx';
+import { Orders } from './orders.jsx';
 
 const pages = [
     { id: 'reports', title: '營運報表', glyph: '▥', permissions: ['report:read'], Screen: Reports },
@@ -11,7 +16,12 @@ const pages = [
     { id: 'shifts', title: '班別設定', glyph: '◷', permissions: ['schedule:read', 'schedule:write'], Screen: Shifts },
     { id: 'schedules', title: '門市排班', glyph: '▦', permissions: ['schedule:read', 'schedule:write'], Screen: Schedules },
     { id: 'attendance', title: '出勤打卡', glyph: '◫', Screen: Attendance },
-    { id: 'leave', title: '請假管理', glyph: '▤', Screen: LeaveRequests }
+    { id: 'leave', title: '請假管理', glyph: '▤', Screen: LeaveRequests },
+    { id: 'inventory', title: '庫存管理', glyph: '▧', permissions: ['inventory:read', 'inventory:write'], Screen: Inventory },
+    { id: 'purchasing', title: '採購管理', glyph: '▤', permissions: ['po:read', 'po:write', 'po:receive'], Screen: Purchasing },
+    { id: 'administration', title: '帳號與權限', glyph: '♙', permissions: ['role:read', 'role:write', 'user:read', 'user:write'], Screen: Administration },
+    { id: 'menu', title: '菜單管理', glyph: '▣', permissions: ['menu:read', 'menu:write'], Screen: MenuManagement },
+    { id: 'orders', title: 'POS 訂單', glyph: '▦', permissions: ['order:read', 'order:create', 'order:payment', 'order:status', 'order:cancel'], Screen: Orders }
 ];
 
 function Brand() {
@@ -57,13 +67,13 @@ function Workspace({ user }) {
     const can = permission => user.permissions.includes(permission);
     const visible = pages.filter(page => !page.permissions || page.permissions.some(can));
     const current = visible.find(page => page.id === active) ?? visible[0];
-    const Screen = current.Screen;
+    const Screen = current?.Screen;
 
     return <div className="workspace">
         <aside className="sidebar">
             <Brand />
             <nav aria-label="門市功能">
-                {visible.map(page => <button key={page.id} aria-current={page.id === current.id ? 'page' : undefined}
+                {visible.map(page => <button key={page.id} aria-current={page.id === current?.id ? 'page' : undefined}
                     onClick={() => setActive(page.id)}>
                     <span aria-hidden="true">{page.glyph}</span>{page.title}
                 </button>)}
@@ -77,7 +87,12 @@ function Workspace({ user }) {
                     <button onClick={() => { signOut(); queryClient.clear(); }}>登出</button>
                 </div>
             </header>
-            <main className="content"><h1>{current.title}</h1><Screen user={user} can={can} /></main>
+            <main className="content">
+                <h1>{current?.title ?? '沒有可用功能'}</h1>
+                {Screen
+                    ? <Screen user={user} can={can} />
+                    : <p className="empty">此帳號目前沒有任何功能權限，請聯絡管理員。</p>}
+            </main>
         </div>
     </div>;
 }
